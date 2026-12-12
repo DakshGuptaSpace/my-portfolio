@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Music · Daksh Gupta</title>
+<meta name="description" content="Keyboard covers, jams and originals by Daksh Gupta.">
+<meta property="og:title" content="Music · Daksh Gupta">
+<meta property="og:description" content="Keyboard covers, jams and originals by Daksh Gupta.">
+<link rel="icon" href="media/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="media/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-theme="music">
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="index.html"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="currentColor" opacity=".12"/><path d="M10 22 C 22 14, 30 30, 42 22 S 54 16, 56 18" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linecap="round" opacity=".55"/><path d="M10 34 C 22 26, 30 42, 42 34 S 54 28, 56 30" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linecap="round"/><path d="M10 46 C 22 38, 30 54, 42 46 S 54 40, 56 42" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linecap="round" opacity=".55"/></svg><span>Daksh Gupta</span></a>
+    <button class="nav-toggle" aria-label="Menu" aria-expanded="false" aria-controls="nav-links"><span></span></button>
+    <ul class="nav-links" id="nav-links"><li><a href="index.html">Home</a></li><li><a href="research.html">Research</a></li><li><a href="hobbies.html">Hobbies</a></li><li><a href="music.html" aria-current="page">Music</a></li><li><a href="blog.html">Blog</a></li></ul>
+    <a class="nav-cta" data-link="youtube" href="#" target="_blank" rel="noopener">YouTube channel</a>
+  </div>
+</header>
+<main id="main">
+
+<section class="m-hero">
+  <div class="wrap">
+    <div style="flex:999 1 520px;min-width:0">
+      <span class="eyebrow">Side B · Keys</span>
+      <h1>Off the<br><span class="v">clock,</span> on<br>the <span class="g">keys.</span></h1>
+      <p class="lead">Covers, jams and the odd original on keyboard. Press play on any video below and it plays right here on the page.</p>
+    </div>
+    <div class="eqz" aria-hidden="true"></div>
+  </div>
+</section>
+
+<section class="piano-wrap wrap" aria-labelledby="piano-title">
+  <div class="section-head" style="margin-bottom:16px">
+    <h2 id="piano-title" style="font-size:22px">Have a go</h2>
+    <p class="note">Click or tap the keys. With your pointer over the keyboard you can also play with A to ; and W E T Y U O P on your own keyboard.</p>
+  </div>
+  <div class="piano" role="group" aria-label="Playable keyboard"></div>
+</section>
+
+<section class="section wrap" id="setlist">
+  <div class="section-head">
+    <h2>The setlist</h2>
+    <div class="filters" role="group" aria-label="Filter videos">
+      <button class="filter" data-filter="all" aria-pressed="true">All</button>
+      <button class="filter" data-filter="cover" aria-pressed="false">Covers</button>
+      <button class="filter" data-filter="original" aria-pressed="false">Originals</button>
+    </div>
+  </div>
+  <div class="grid g3 videos" id="video-grid"></div>
+  <p class="note" style="margin-top:18px">The YouTube player only loads after you press play, so the page stays fast. <a data-link="youtube" href="#" target="_blank" rel="noopener" style="color:var(--accent-2)">Visit the channel →</a></p>
+</section>
+
+</main>
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer-title">Requests welcome.</div>
+    <nav class="footer-links" aria-label="Elsewhere" data-links></nav>
+    <small>© <span data-year></span> Daksh Gupta · handmade with plain HTML, CSS and JS</small>
+  </div>
+</footer>
+<script src="main.js"></script>
+</body>
+</html>

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daksh Gupta · Heat transfer, rockets and keys</title>
+<meta name="description" content="Daksh Gupta, aerospace engineer at IIT Kharagpur working on convective heat transfer and turbine cooling. Also rockets, model aircraft, music and physics writing.">
+<meta property="og:title" content="Daksh Gupta · Heat transfer, rockets and keys">
+<meta property="og:description" content="Daksh Gupta, aerospace engineer at IIT Kharagpur working on convective heat transfer and turbine cooling. Also rockets, model aircraft, music and physics writing.">
+<link rel="icon" href="media/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="media/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-theme="home">
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="index.html"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="currentColor" opacity=".12"/><path d="M10 22 C 22 14, 30 30, 42 22 S 54 16, 56 18" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linecap="round" opacity=".55"/><path d="M10 34 C 22 26, 30 42, 42 34 S 54 28, 56 30" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linecap="round"/><path d="M10 46 C 22 38, 30 54, 42 46 S 54 40, 56 42" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linecap="round" opacity=".55"/></svg><span>Daksh Gupta</span></a>
+    <button class="nav-toggle" aria-label="Menu" aria-expanded="false" aria-controls="nav-links"><span></span></button>
+    <ul class="nav-links" id="nav-links"><li><a href="index.html" aria-current="page">Home</a></li><li><a href="research.html">Research</a></li><li><a href="hobbies.html">Hobbies</a></li><li><a href="music.html">Music</a></li><li><a href="blog.html">Blog</a></li></ul>
+    <a class="nav-cta" data-link="cv" href="#" target="_blank" rel="noopener">CV (PDF)</a>
+  </div>
+</header>
+<main id="main">
+
+<section class="hero">
+  <canvas id="flow" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <div class="hero-text">
+      <span class="eyebrow">Aerospace engineer · IIT Kharagpur</span>
+      <h1>I study how heat <em>moves</em>,<br>and build things that fly.</h1>
+      <p class="lead">I research convective heat transfer, currently cooling for gas-turbine blades, using both experiments and CFD. Outside the lab I build rockets and model aircraft, play the keyboard, and write physics thought experiments.</p>
+      <div class="btn-row">
+        <a class="btn btn-solid" href="research.html">See my research <span class="arrow">→</span></a>
+        <a class="btn btn-ghost" href="#rooms">Wander the other rooms</a>
+      </div>
+      <p class="note flow-hint">The lines behind this text are streamlines of flow around a cylinder. Move your cursor to steer the cylinder.</p>
+    </div>
+    <figure class="photo portrait" data-label="Add your portrait at media/portrait.jpg">
+      <img src="media/portrait.jpg" alt="Portrait of Daksh Gupta">
+    </figure>
+  </div>
+</section>
+
+<section class="wrap" aria-label="Right now">
+  <div class="grid g3">
+    <article class="card now-card reveal">
+      <span class="tag">Now</span>
+      <h3>Sweeping-jet impingement cooling of a turbine vane leading edge</h3>
+      <p>IIT Kharagpur, with Prof. Chetan S. Mistry</p>
+    </article>
+    <article class="card now-card reveal" data-delay="1">
+      <span class="tag">Latest paper</span>
+      <h3>Accepted at ASME Turbo Expo 2027, Calgary</h3>
+      <p>On impingement spacing and sweeping-jet hole arrangement</p>
+    </article>
+    <article class="card now-card reveal" data-delay="2">
+      <span class="tag">Building</span>
+      <h3>Rocketry IIT Kharagpur, a club I founded</h3>
+      <p>15 people building a 300 m apogee rocket from scratch</p>
+    </article>
+  </div>
+</section>
+
+<section class="section wrap">
+  <div class="about-grid">
+    <div class="reveal">
+      <span class="eyebrow">About</span>
+      <h2 style="margin-top:12px">Engineer by training, curious by habit.</h2>
+      <p class="lead">I'm an undergraduate in Aerospace Engineering at IIT Kharagpur. Most of my work so far is about keeping turbine parts cool enough to survive. I've also worked on turbulence simulations at IISc, heat exchanger design at CSIR-NAL, and combustion emissions at IIT Kharagpur.</p>
+      <p class="lead">Next I want to take the same mix of experiments and simulation into electronics cooling and multiphase heat transfer. This site collects my research and also the other things I spend time on.</p>
+    </div>
+    <ul class="facts reveal" data-delay="1">
+      <li><span class="k">Studying</span><span>B.Tech. (Hons.) Aerospace Engineering, IIT Kharagpur</span></li>
+      <li><span class="k">Research</span><span>Convective heat transfer, turbine cooling, turbulent flows</span></li>
+      <li><span class="k">Methods</span><span>IR thermography, PIV, hot-wire anemometry, Ansys Fluent and CFX, DNS</span></li>
+      <li><span class="k">Founded</span><span>Rocketry IIT Kharagpur, 2026</span></li>
+      <li><span class="k">Based in</span><span>Kharagpur and Vadodara, India</span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="section wrap" id="rooms" style="padding-top:0">
+  <div class="section-head reveal">
+    <h2>Pick a door</h2>
+    <p class="note">Each room has its own colours. Hover a door to see a preview.</p>
+  </div>
+  <div class="grid doors">
+    <a class="door door-research reveal" href="research.html">
+      <svg class="door-anim" viewBox="0 0 54 54" aria-hidden="true"><rect x="22" y="4" width="10" height="38" rx="5" fill="none" stroke="#7a4b1e" stroke-width="2"/><circle cx="27" cy="44" r="7" fill="#c0392b"/><rect class="therm" x="25" y="30" width="4" height="12" rx="2" fill="#c0392b"/></svg>
+      <span class="door-tag">01 · Official</span>
+      <span class="door-title">Research →</span>
+    </a>
+    <a class="door door-hobbies reveal" data-delay="1" href="hobbies.html">
+      <svg class="door-anim" viewBox="0 0 54 54" aria-hidden="true" style="overflow:visible"><g class="rocket"><path d="M27 4 C 35 14, 36 26, 34 38 L 20 38 C 18 26, 19 14, 27 4 Z" fill="none" stroke="#5cc8ff" stroke-width="2"/><circle cx="27" cy="20" r="4" fill="none" stroke="#5cc8ff" stroke-width="2"/><path class="flame" d="M22 40 Q 27 54, 32 40 Z" fill="#ff6b1a"/></g></svg>
+      <span class="door-tag">02 · T-minus 10</span>
+      <span class="door-title">Rockets &amp; planes →</span>
+    </a>
+    <a class="door door-music reveal" data-delay="2" href="music.html">
+      <svg class="door-anim eq" viewBox="0 0 54 54" aria-hidden="true"><rect x="6" y="8" width="8" height="40" rx="3" fill="#b26bff"/><rect x="18" y="8" width="8" height="40" rx="3" fill="#3cf2c4"/><rect x="30" y="8" width="8" height="40" rx="3" fill="#ff5fa2"/><rect x="42" y="8" width="8" height="40" rx="3" fill="#b26bff"/></svg>
+      <span class="door-tag">03 · Play</span>
+      <span class="door-title">Music →</span>
+    </a>
+    <a class="door door-blog reveal" data-delay="3" href="blog.html">
+      <svg class="door-anim" viewBox="0 0 54 54" aria-hidden="true"><path class="scribble" d="M6 40 C 12 20, 18 46, 24 28 S 36 14, 40 30 S 48 36, 50 18" fill="none" stroke="#d9482b" stroke-width="2.5" stroke-linecap="round"/></svg>
+      <span class="door-tag">04 · Think</span>
+      <span class="door-title">Thought experiments →</span>
+    </a>
+  </div>
+</section>
+
+</main>
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer-title">Let's talk heat, flow, or music.</div>
+    <nav class="footer-links" aria-label="Elsewhere" data-links></nav>
+    <small>© <span data-year></span> Daksh Gupta · handmade with plain HTML, CSS and JS</small>
+  </div>
+</footer>
+<script src="main.js"></script>
+</body>
+</html>
