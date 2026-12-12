@@ -1,2 +1,2 @@
-# daksh.github.io
+# my-portfolio
 Daksh Gupta portfolio website
