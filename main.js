@@ -14,7 +14,7 @@ const LINKS = {
   linkedin: "",   // e.g. "https://www.linkedin.com/in/your-name"
   github:   "",   // e.g. "https://github.com/your-username"
   youtube:  "",   // e.g. "https://www.youtube.com/@your-channel"
-  cv:       "media/Daksh_Gupta_CV.pdf"  // put your CV PDF at this path
+  cv:       "media/CV.pdf"  // your CV PDF at this path
 };
 
 /* Music videos. To add one, copy a line and paste the YouTube ID

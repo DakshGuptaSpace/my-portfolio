@@ -3,6 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+  /* GitHub Pages shows this page at whatever broken address was visited
+     (e.g. /my-portfolio/a/b/c), so relative links would point to the wrong
+     folder. This sets the base to the site's real root first. */
+  (function () {
+    var seg = location.pathname.split("/")[1];
+    var root = /\.github\.io$/.test(location.hostname) && seg && !/\./.test(seg) && seg !== "404.html" ? "/" + seg + "/" : "/";
+    document.write('<base href="' + root + '">');
+  })();
+</script>
 <title>Page not found · Daksh Gupta</title>
 <meta name="description" content="Page not found.">
 <meta property="og:title" content="Page not found · Daksh Gupta">

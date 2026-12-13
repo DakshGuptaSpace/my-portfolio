@@ -37,7 +37,7 @@ All in the **YOUR CONTENT** block at the top of `main.js`:
 | `rocketry-1.jpg` | Hobbies, rocketry card (16:9) |
 | `aero-1.jpg` | Hobbies, aeromodelling card (16:9) |
 | `gallery-1.jpg` … `gallery-6.jpg` | Hobbies gallery (4:3) |
-| `Daksh_Gupta_CV.pdf` | "CV (PDF)" buttons |
+| `CV.pdf` | "CV (PDF)" buttons |
 
 Until a file exists, a labelled placeholder shows in its place.
 
