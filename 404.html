@@ -19,7 +19,7 @@
 <meta property="og:description" content="Page not found.">
 <link rel="icon" href="media/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="media/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body data-theme="home">
 <a class="skip" href="#main">Skip to content</a>
@@ -28,18 +28,23 @@
     <a class="brand" href="index.html"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="currentColor" opacity=".12"/><path d="M10 22 C 22 14, 30 30, 42 22 S 54 16, 56 18" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linecap="round" opacity=".55"/><path d="M10 34 C 22 26, 30 42, 42 34 S 54 28, 56 30" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linecap="round"/><path d="M10 46 C 22 38, 30 54, 42 46 S 54 40, 56 42" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linecap="round" opacity=".55"/></svg><span>Daksh Gupta</span></a>
     <button class="nav-toggle" aria-label="Menu" aria-expanded="false" aria-controls="nav-links"><span></span></button>
     <ul class="nav-links" id="nav-links"><li><a href="index.html">Home</a></li><li><a href="research.html">Research</a></li><li><a href="hobbies.html">Hobbies</a></li><li><a href="music.html">Music</a></li><li><a href="blog.html">Blog</a></li></ul>
-    <a class="nav-cta" href="index.html">Home</a>
+    <a class="nav-cta" data-link="cv" href="#" target="_blank" rel="noopener">CV (PDF)</a>
   </div>
 </header>
 <main id="main">
 
 <section class="lost wrap">
-  <div>
+  <div class="lost-text">
     <span class="eyebrow">Error 404</span>
-    <h1>Lost in the boundary layer.</h1>
-    <p class="lead" style="margin:18px 0 28px">This page doesn't exist, or it moved. The flow will take you home.</p>
-    <a class="btn btn-solid" href="index.html">Back to home <span class="arrow">→</span></a>
+    <h1 id="lost-title">Lost in the boundary layer.</h1>
+    <p class="lead" id="lost-lead">This page doesn't exist, or it moved.</p>
+    <p class="note" id="lost-hint"></p>
+    <div class="btn-row" style="margin-top:26px">
+      <a class="btn btn-solid" id="lost-home" href="index.html">Back to home <span class="arrow">→</span></a>
+      <button class="btn btn-ghost" id="lost-next" type="button">Meet someone else lost</button>
+    </div>
   </div>
+  <div class="lost-stage" id="lost-stage" aria-live="polite"></div>
 </section>
 
 </main>
@@ -50,6 +55,6 @@
     <small>© <span data-year></span> Daksh Gupta · handmade with plain HTML, CSS and JS</small>
   </div>
 </footer>
-<script src="main.js?v=2"></script>
+<script src="main.js?v=3"></script>
 </body>
 </html>

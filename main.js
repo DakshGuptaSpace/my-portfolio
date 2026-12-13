@@ -479,6 +479,192 @@ function initTunnelLab() {
   size(); draw();
 }
 
+
+/* ---------- 404: a random lost character, each with its own trick ---------- */
+function init404() {
+  const stage = $("#lost-stage");
+  if (!stage) return;
+  const NS = "http://www.w3.org/2000/svg";
+  const W = 600, H = 500;
+  const title = $("#lost-title"), lead = $("#lost-lead"), hint = $("#lost-hint"), home = $("#lost-home");
+  let stop = () => {};
+  const ptr = { x: W / 2, y: H / 2, inside: false };
+
+  const toView = (e) => {
+    const r = stage.getBoundingClientRect();
+    return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H };
+  };
+  stage.addEventListener("pointermove", (e) => { Object.assign(ptr, toView(e), { inside: true }); });
+  stage.addEventListener("pointerleave", () => (ptr.inside = false));
+
+  const bubble = document.createElement("div");
+  bubble.className = "lost-bubble";
+  let bubbleT;
+  const say = (txt, ms = 1800) => {
+    bubble.textContent = txt; bubble.classList.add("show");
+    clearTimeout(bubbleT); bubbleT = setTimeout(() => bubble.classList.remove("show"), ms);
+  };
+  // pupils that look toward a point; eye = {el, cx, cy}, all in view coords
+  const look = (eyes, tx, ty, reach) => eyes.forEach((e) => {
+    const dx = tx - e.cx, dy = ty - e.cy, d = Math.hypot(dx, dy) || 1, k = Math.min(reach, d / 12);
+    e.el.setAttribute("transform", `translate(${(dx / d) * k} ${(dy / d) * k})`);
+  });
+  const loop = (fn) => {
+    let on = true;
+    const step = () => { if (!on) return; fn(); requestAnimationFrame(step); };
+    if (!reduceMotion) requestAnimationFrame(step); else fn();
+    return () => (on = false);
+  };
+
+  /* A · the paper plane: chases the cursor, click for a loop-the-loop */
+  function plane() {
+    title.textContent = "This page took a wrong turn.";
+    lead.textContent = "Our paper plane was carrying it and got a little lost. It doesn't exist, or it moved.";
+    hint.textContent = "Move your cursor and the plane will chase it. Click for a loop-the-loop.";
+    stage.innerHTML = `<svg viewBox="0 0 ${W} ${H}" aria-label="A paper plane that chases your cursor" role="img">
+      <polyline id="trail" fill="none" stroke="#7fa7c4" stroke-width="3" stroke-dasharray="6 9" stroke-linecap="round"/>
+      <g id="pl"><g id="plr">
+        <path d="M-62 8 L 62 -28 L -4 44 Z" fill="#fff" stroke="#1f3a4d" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M-62 8 L -4 16 L 62 -28" fill="#dbe8f1" stroke="#1f3a4d" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M-4 16 L -4 44" stroke="#1f3a4d" stroke-width="3"/>
+        <circle cx="12" cy="-2" r="8" fill="#fff"/><circle cx="32" cy="-9" r="8" fill="#fff"/>
+        <g class="lost-blink"><circle id="e1" cx="12" cy="-2" r="4.5" fill="#1f3a4d"/><circle id="e2" cx="32" cy="-9" r="4.5" fill="#1f3a4d"/></g>
+      </g></g>
+      <text class="lost-qm" x="520" y="90" font-family="Fraunces, serif" font-size="56" font-weight="600" fill="#1f3a4d">?</text>
+    </svg>`;
+    stage.appendChild(bubble);
+    const pl = $("#pl", stage), plr = $("#plr", stage), trail = $("#trail", stage);
+    const e1 = $("#e1", stage), e2 = $("#e2", stage);
+    let x = 120, y = 380, ang = -0.6, t = 0, flip = 0, pts = [];
+    const lines = ["Wheee!", "I meant to do that.", "Still no idea where it went.", "Okay, one more."];
+    let n = 0;
+    stage.onclick = () => { flip = 1; say(lines[n++ % lines.length]); };
+    return loop(() => {
+      t += 0.012;
+      const tx = ptr.inside ? ptr.x : W / 2 + 170 * Math.cos(t), ty = ptr.inside ? ptr.y : H / 2 + 110 * Math.sin(2 * t);
+      let want = Math.atan2(ty - y, tx - x), diff = Math.atan2(Math.sin(want - ang), Math.cos(want - ang));
+      ang += Math.max(-0.07, Math.min(0.07, diff));
+      const sp = flip > 0 ? 6 : 3.6;
+      x += Math.cos(ang) * sp; y += Math.sin(ang) * sp;
+      x = Math.max(-40, Math.min(W + 40, x)); y = Math.max(-40, Math.min(H + 40, y));
+      if (flip > 0) { ang += 0.16; flip += 0.16; if (flip > 1 + Math.PI * 2) flip = 0; }
+      pts.push(`${x.toFixed(1)},${y.toFixed(1)}`); if (pts.length > 60) pts.shift();
+      trail.setAttribute("points", pts.join(" "));
+      const deg = (ang * 180) / Math.PI, upside = Math.cos(ang) < 0 ? -1 : 1;
+      pl.setAttribute("transform", `translate(${x} ${y}) rotate(${deg})`);
+      plr.setAttribute("transform", `scale(1 ${upside})`);
+      e1.setAttribute("transform", `translate(${Math.min(3, Math.abs(diff) * 3)} 0)`);
+      e2.setAttribute("transform", `translate(${Math.min(3, Math.abs(diff) * 3)} 0)`);
+    });
+  }
+
+  /* B · the stray note: eyes follow you, tap it for a (wrong) note */
+  function note() {
+    title.textContent = "Something's out of tune.";
+    lead.textContent = "This note fell off its staff, and the page you wanted fell off the site. It doesn't exist, or it moved.";
+    hint.textContent = "Tap the note to help it find the right pitch.";
+    stage.innerHTML = `<svg viewBox="0 0 ${W} ${H}" aria-label="A music note that fell off its staff" role="img">
+      <g stroke="#3a2862" stroke-width="2">${[110, 140, 170, 200, 230].map((yy) => `<line x1="0" y1="${yy}" x2="${W}" y2="${yy}"/>`).join("")}</g>
+      <circle cx="110" cy="155" r="13" fill="#b26bff"/><circle cx="470" cy="185" r="13" fill="#b26bff"/>
+      <path d="M280 236 Q 268 270, 290 300" fill="none" stroke="#5b3fa0" stroke-width="2" stroke-dasharray="4 6"/>
+      <g class="lost-bob"><g id="nt" class="hit" style="transform-box:fill-box;transform-origin:center bottom">
+        <rect x="330" y="215" width="12" height="140" rx="6" fill="#3cf2c4"/>
+        <path d="M342 218 C 378 232, 392 262, 374 292" fill="none" stroke="#3cf2c4" stroke-width="12" stroke-linecap="round"/>
+        <ellipse cx="302" cy="360" rx="50" ry="37" fill="#3cf2c4" transform="rotate(-18 302 360)"/>
+        <circle cx="286" cy="358" r="14" fill="#1a0f2e"/><circle cx="320" cy="348" r="14" fill="#1a0f2e"/>
+        <g class="lost-blink"><circle id="p1" cx="286" cy="358" r="5" fill="#fff"/><circle id="p2" cx="320" cy="348" r="5" fill="#fff"/></g>
+        <ellipse cx="302" cy="360" rx="70" ry="60" fill="transparent"/>
+      </g></g>
+      <text class="lost-qm" x="420" y="360" font-family="Fraunces, serif" font-size="56" font-weight="600" fill="#ff5fa2">?</text>
+    </svg>`;
+    stage.appendChild(bubble); bubble.style.background = "#efe7ff";
+    const nt = $("#nt", stage);
+    const eyes = [{ el: $("#p1", stage), cx: 286, cy: 358 }, { el: $("#p2", stage), cx: 320, cy: 348 }];
+    // a C that keeps missing: quarter-tones and neighbours, then the real chord
+    const C5 = 523.25, tries = [C5 * 1.03, C5 * 0.94, C5 * 1.06, C5 * 0.985];
+    const words = ["Hmm, a bit sharp.", "Now it's flat…", "Nope, that's a C♯.", "Sooo close!"];
+    let k = 0;
+    nt.addEventListener("click", (e) => {
+      e.stopPropagation();
+      nt.classList.remove("lost-squash"); void nt.getBBox(); nt.classList.add("lost-squash");
+      if (k < tries.length) { playNote(tries[k]); say(words[k]); k++; }
+      else {
+        [C5, C5 * 1.26, C5 * 1.498, C5 * 2].forEach((f, i) => setTimeout(() => playNote(f), i * 120));
+        say("Found my pitch! Now go find your page →", 2600); home.classList.remove("glow"); void home.offsetWidth; home.classList.add("glow");
+        k = 0;
+      }
+    });
+    stage.onclick = null;
+    return loop(() => look(eyes, ptr.inside ? ptr.x : 302, ptr.inside ? ptr.y : 300, 7));
+  }
+
+  /* C · the drifter: drifts away from your cursor; click to push it with a puff */
+  function drifter() {
+    title.textContent = "Lost in space.";
+    lead.textContent = "Houston, we can't find that page. It doesn't exist, or it drifted off somewhere.";
+    hint.textContent = "Get close and the drifter floats away from you. Click near it to give it a push.";
+    const stars = Array.from({ length: 40 }, () => `<circle cx="${(Math.random() * W) | 0}" cy="${(Math.random() * H) | 0}" r="${(Math.random() * 1.6 + 0.6).toFixed(1)}" fill="#e8eef3" opacity="${(Math.random() * 0.6 + 0.3).toFixed(2)}"/>`).join("");
+    stage.innerHTML = `<svg viewBox="0 0 ${W} ${H}" aria-label="A little astronaut helmet drifting in space" role="img">
+      <g id="stars">${stars}</g>
+      <circle cx="500" cy="400" r="40" fill="#ff6b1a" opacity=".85"/><path d="M455 405 Q 500 380, 545 395" fill="none" stroke="#111820" stroke-width="3" opacity=".4"/>
+      <path id="teth" fill="none" stroke="#5cc8ff" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 7"/>
+      <g id="puffs"></g>
+      <g id="dr"><g id="drr">
+        <circle r="60" fill="#e8eef3"/>
+        <rect x="-46" y="-30" width="92" height="60" rx="30" fill="#1c2833"/>
+        <g class="lost-blink"><circle id="d1" cx="-15" cy="0" r="9" fill="#5cc8ff"/><circle id="d2" cx="15" cy="0" r="9" fill="#5cc8ff"/></g>
+        <path d="M-34 -20 Q -24 -26 -14 -22" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".5"/>
+        <rect x="-4" y="-72" width="8" height="14" rx="3" fill="#ff6b1a"/>
+      </g></g>
+      <text class="lost-qm" x="80" y="90" font-family="Fraunces, serif" font-size="52" font-weight="600" fill="#ff6b1a">?</text>
+    </svg>`;
+    stage.appendChild(bubble); bubble.style.background = "#e8eef3";
+    const dr = $("#dr", stage), drr = $("#drr", stage), teth = $("#teth", stage), starsG = $("#stars", stage), puffs = $("#puffs", stage);
+    const eyes = [{ el: $("#d1", stage), cx: 0, cy: 0 }, { el: $("#d2", stage), cx: 0, cy: 0 }];
+    let x = W / 2, y = H / 2, vx = 0.4, vy = -0.25, rot = 0, vr = 0.15, end = { x: x - 140, y: y + 120 };
+    const lines = ["Whoa, easy!", "Was that a push or a hug?", "Still can't see the page from here.", "Houston, I'm spinning."];
+    let n = 0;
+    stage.onclick = (e) => {
+      const p = toView(e), dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy) || 1, f = Math.max(0.6, 6 - d / 60);
+      vx += (dx / d) * f; vy += (dy / d) * f; vr += (Math.random() - 0.5) * 3;
+      const c = document.createElementNS(NS, "circle");
+      c.setAttribute("cx", p.x); c.setAttribute("cy", p.y); c.setAttribute("r", 16); c.setAttribute("fill", "none"); c.setAttribute("stroke", "#5cc8ff"); c.setAttribute("stroke-width", "3");
+      c.setAttribute("class", "puff"); c.style.transformBox = "fill-box"; c.style.transformOrigin = "center";
+      puffs.appendChild(c); setTimeout(() => c.remove(), 800);
+      if (d < 160) say(lines[n++ % lines.length]);
+    };
+    return loop(() => {
+      if (ptr.inside) {
+        const dx = x - ptr.x, dy = y - ptr.y, d = Math.hypot(dx, dy) || 1;
+        if (d < 170) { const f = (170 - d) / 170 * 0.35; vx += (dx / d) * f; vy += (dy / d) * f; }
+      }
+      vx *= 0.985; vy *= 0.985; vr *= 0.99;
+      if (Math.hypot(vx, vy) < 0.3) { vx += (Math.random() - 0.5) * 0.05; vy += (Math.random() - 0.5) * 0.05; }
+      x += vx; y += vy; rot += vr;
+      if (x < 70) { x = 70; vx = Math.abs(vx) * 0.7; } if (x > W - 70) { x = W - 70; vx = -Math.abs(vx) * 0.7; }
+      if (y < 80) { y = 80; vy = Math.abs(vy) * 0.7; } if (y > H - 70) { y = H - 70; vy = -Math.abs(vy) * 0.7; }
+      end.x += (x - 150 - end.x) * 0.02; end.y += (y + 130 - end.y) * 0.02;
+      teth.setAttribute("d", `M${x} ${y + 55} Q ${(x + end.x) / 2 + vy * 30} ${(y + end.y) / 2 + 40} ${end.x} ${end.y}`);
+      dr.setAttribute("transform", `translate(${x} ${y})`);
+      drr.setAttribute("transform", `rotate(${(Math.sin(rot / 30) * 25).toFixed(2)})`);
+      const tx = (ptr.inside ? ptr.x : W / 2) - x, ty = (ptr.inside ? ptr.y : H / 2) - y;
+      look(eyes, tx, ty, 6);
+      starsG.setAttribute("transform", `translate(${((ptr.x - W / 2) * -0.03).toFixed(1)} ${((ptr.y - H / 2) * -0.03).toFixed(1)})`);
+    });
+  }
+
+  const cast = [plane, note, drifter];
+  let i = Math.floor(Math.random() * cast.length);
+  const show = () => {
+    stop(); bubble.classList.remove("show"); bubble.style.background = "";
+    stage.dataset.who = ["plane", "note", "drifter"][i];
+    stop = cast[i]();
+  };
+  $("#lost-next").addEventListener("click", () => { i = (i + 1) % cast.length; show(); });
+  show();
+}
+
 /* ---------- Boot ---------- */
 initCommon();
+init404();
 ({ home: initHome, research: initResearch, music: initMusic, hobbies: initHobbies, blog: initBlog }[theme] || (() => {}))();

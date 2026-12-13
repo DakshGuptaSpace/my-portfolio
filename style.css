@@ -380,3 +380,31 @@ body[data-theme="blog"]{background-image:linear-gradient(#ebe5d6 1px,transparent
   .reveal{opacity:1;transform:none}
   body{opacity:1}
 }
+
+/* =========================================================
+   404 · lost characters
+   ========================================================= */
+.lost{display:flex;flex-wrap:wrap;align-items:center;gap:clamp(28px,5vw,60px);padding-top:clamp(40px,7vw,80px);padding-bottom:clamp(40px,7vw,80px)}
+.lost-text{flex:1 1 380px;min-width:0}
+.lost-text h1{font-size:clamp(40px,6vw,72px);margin:14px 0 16px}
+.lost-text .note{margin-top:14px;font-size:13px}
+.lost-stage{flex:1.2 1 420px;position:relative;aspect-ratio:6/5;border-radius:24px;overflow:hidden;cursor:crosshair;touch-action:none;user-select:none;-webkit-user-select:none;transition:background .4s}
+.lost-stage svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.lost-stage[data-who="plane"]{background:#e8f1f7}
+.lost-stage[data-who="note"]{background:#1a0f2e}
+.lost-stage[data-who="drifter"]{background:#111820;cursor:pointer}
+.lost-stage[data-who="note"] svg .hit{cursor:pointer}
+.lost-bubble{position:absolute;left:50%;top:9%;transform:translateX(-50%) scale(.8);opacity:0;padding:10px 16px;border-radius:14px;font-family:'Caveat',cursive;font-size:24px;line-height:1.1;white-space:nowrap;pointer-events:none;transition:opacity .25s,transform .25s;background:#fff;color:#1d2b4f;box-shadow:0 8px 20px -10px rgba(0,0,0,.4)}
+.lost-bubble.show{opacity:1;transform:translateX(-50%) scale(1)}
+.lost-qm{animation:lostpop 4s ease-in-out infinite}
+@keyframes lostpop{0%,55%{opacity:0;transform:translateY(6px)}65%,90%{opacity:1;transform:none}100%{opacity:0}}
+.lost-bob{animation:lostbob 3s ease-in-out infinite}
+@keyframes lostbob{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+.lost-blink{animation:lostblink 4.2s infinite;transform-box:fill-box;transform-origin:center}
+@keyframes lostblink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.1)}}
+.lost-squash{animation:lostsquash .35s ease}
+@keyframes lostsquash{0%{transform:scale(1,1)}40%{transform:scale(1.15,.85)}100%{transform:scale(1,1)}}
+.puff{animation:puff .7s ease-out forwards}
+@keyframes puff{from{opacity:.8;transform:scale(.4)}to{opacity:0;transform:scale(1.8)}}
+#lost-home.glow{animation:homeglow 1.2s ease-in-out 3}
+@keyframes homeglow{0%,100%{box-shadow:0 0 0 0 rgba(181,101,43,0)}50%{box-shadow:0 0 0 10px rgba(181,101,43,.35)}}
