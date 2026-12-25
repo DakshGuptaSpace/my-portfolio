@@ -182,7 +182,6 @@ body[data-theme="home"] .footer,body[data-theme="research"] .footer{background:v
 #rig .ink{stroke:#2b2118;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
 #label,#count{stroke:none}
 #label{font:700 12.5px var(--sans);fill:#2b2118}
-.modes text{font:italic 400 19px var(--display);fill:#7a4b1e}
 #count{font:600 22px var(--display);fill:#ffd9a0}
 #lamp,#crate,#lid,#rocket,#keys rect{cursor:pointer}
 /* the workbench and its drawers; columns line up with the machine above */

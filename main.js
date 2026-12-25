@@ -185,7 +185,7 @@ function initHome() {
   const NS = "http://www.w3.org/2000/svg";
   const add = (parent, tag, at) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); parent.append(e); return e; };
   const el = {};
-  for (const id of ["beam", "beam1", "beam2", "arm1", "arm1b", "arm2", "arm2b", "elbow", "lamp", "bulb", "rodheat", "haze", "rope", "balloon", "warmth", "swirl", "keys", "notes", "plunger", "count", "cable", "cat", "brolly", "tail", "tailb", "legs", "body", "head", "eyes", "crate", "label", "peek", "lid", "rocket", "rflame", "chute", "pilot", "peyes", "smoke", "trail", "strike", "sound", "strip", "rig", "pic", "hero", "m-rad", "m-con", "m-cov", "d-research", "d-blog", "d-music", "d-hobbies"]) el[id] = $("#" + id);
+  for (const id of ["beam", "beam1", "beam2", "arm1", "arm1b", "arm2", "arm2b", "elbow", "lamp", "bulb", "rodheat", "haze", "rope", "balloon", "warmth", "swirl", "keys", "notes", "plunger", "count", "cable", "cat", "brolly", "tail", "tailb", "legs", "body", "head", "eyes", "crate", "label", "peek", "lid", "rocket", "rflame", "chute", "pilot", "peyes", "smoke", "trail", "strike", "sound", "strip", "rig", "pic", "hero", "d-research", "d-blog", "d-music", "d-hobbies"]) el[id] = $("#" + id);
   const put = (id, x, y, r = 0, sx = 1, sy = sx) => el[id].setAttribute("transform", `translate(${x} ${y}) rotate(${r}) scale(${sx} ${sy})`);
   const show = (id, on) => { el[id].style.display = on ? "" : "none"; };
   const wMoves = $("#w-moves"), wFly = $("#w-fly");
@@ -350,7 +350,6 @@ function initHome() {
     put("lid", 0, lidY, startle > 0 ? 2 * Math.sin(clock * 37) * startle : 0);
     el.rope.setAttribute("d", `M${bx + 12} ${by + 53}L439 303A9 9 0 0 0 455 306L526 98A10 10 0 0 1 535 84V${226 + lidY}`);
     once("lift", LIFT, () => audio.tone(180, { dur: 1.1, vol: 0.12, type: "sine" }));
-    for (const [id, a, b] of [["m-rad", LIGHT + 0.1, ROD + 0.9], ["m-con", ROD, WARM + 1], ["m-cov", WARM + 0.5, PEEK + 0.6]]) el[id].setAttribute("opacity", on(a, a + 0.3) * (1 - on(b, b + 0.4)));
     const warm = on(ROD, LIFT) * cool;
     wMoves.style.transform = warm > 0.02 ? `translateY(${-5 * warm * (0.5 + 0.5 * Math.sin(clock * 6))}px) rotate(${2 * warm * Math.sin(clock * 5)}deg)` : "";
 
@@ -378,7 +377,7 @@ function initHome() {
       else if (t < PRESS) { const u = on(EDGE + 0.28, PRESS); [c.x, c.y] = arc(X2, KY + 3, 1055, 266, 58, u); c.air = Math.sin(Math.PI * u); c.nod = u ? 0 : 5; c.tilt = u ? mix(-20, 18, u) : 0; c.gx = 2; }
       else if (t < BOARD) { c.x = 1055; c.y = 273; c.gx = 2.4; c.nod = 5 * on(BOARD - 0.2, BOARD); }
       else { const u = on(BOARD, SEATED); [c.x, c.y] = arc(1055, 273, 1200, 262, 74, u); c.air = Math.sin(Math.PI * u); c.s = mix(1, 0.5, ease(clamp(u * 1.6 - 0.6))); c.tilt = mix(-34, 10, u); }
-    } else if (eject && t < IN) { // steps out over the headline and floats home under an umbrella
+    } else if (run && eject && t < IN) { // steps out over the headline and floats home under an umbrella
       c.on = true;
       if (t < catHome) { const u = span(t, eject.t, catHome); c.x = mix(eject.x, 664, ease(u * 1.2)) + 16 * Math.sin(u * 11) * (1 - u); c.y = mix(eject.y + 40, KY + 3, 1 - (1 - u) ** 1.2); c.tilt = 8 * Math.cos(u * 11) * (1 - u); c.hang = true; c.dir = -1; c.gx = 0; c.gy = 1.5; c.s = mix(0.55, 1, clamp(u * 5)); }
       else { const u = span(t, catHome + 0.15, IN); [c.x, c.y] = arc(664, KY + 3, 540, 344, 40, u); c.dir = -1; c.air = Math.sin(Math.PI * u) * 0.8; c.tilt = -14 * u; }
@@ -449,7 +448,7 @@ function initHome() {
         follow += (want - follow) * Math.min(1, dt * 4); el.strip.scrollLeft = follow;
       }
     }
-    if (t >= Math.max(HOME + 0.8, SHUT + 1)) { t = -1; seen(); el.strike.textContent = "Run it again"; el.strike.removeAttribute("aria-disabled"); }
+    if (t >= Math.max(HOME + 0.8, SHUT + 1)) { t = -1; eject = null; seen(); el.strike.textContent = "Run it again"; el.strike.removeAttribute("aria-disabled"); }
     return t >= 0 || bits.length || hop > 0 || startle > 0 || nudge > 0 || keys.some((k) => k.press > 0);
   }
 
