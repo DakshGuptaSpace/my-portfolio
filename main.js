@@ -219,6 +219,7 @@ function initHome() {
 
 /* ---------- RESEARCH ---------- */
 function initResearch() {
+  initBlade();
   const bar = $(".thermo-bar");
   if (bar) {
     const upd = () => {
@@ -240,6 +241,335 @@ function initResearch() {
       </article>`).join("");
     initFilters($("#publications"), ".pub");
   }
+}
+
+/* Cool the blade: a slice of a turbine blade in hot gas.
+   Temperatures run from 0 (cooling air, 600 °C) to 1 (hot gas, 1,500 °C) on an N x N grid
+   over the blade's box. Heat enters at the surface, conducts through the metal, and leaves
+   through the jet and the drilled holes. Holes near the surface also lay down a cooling film. */
+function initBlade() {
+  const lab = $("#blade-lab");
+  if (!lab) return;
+  const canvas = $("canvas", lab), slot = $(".blade-slot", lab);
+  const [tempEl, verdictEl, countEl, resetEl] = ["temp", "verdict", "count", "reset"].map((k) => $(`[data-blade="${k}"]`, lab));
+  const OUTLINE = "M.08 .42C.03 .2 .24 .06 .46 .15C.72 .26 .88 .6 .955 .92C.965 .965 .925 .975 .905 .94C.78 .7 .6 .57 .4 .585C.23 .595 .11 .56 .08 .42Z";
+  const N = 150, MAX_HOLES = 8, LIMIT = 1000, HOLE_R = 0.02, FILM_REACH = 0.05, TAU = Math.PI * 2;
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const outline = new Path2D(OUTLINE);
+  const T = new Float32Array(N * N).fill(0.8), next = new Float32Array(N * N);
+  const mask = new Uint8Array(N * N), drilled = new Uint8Array(N * N);
+  let holes = [], ctx, W = 0, H = 0, narrow = false, box = { x: 0, y: 0, s: 1 };
+  let gas = [], mist = [], film = [], time = 0, shown = 1300, coolFor = 0, best = 0;
+  const jet = { x: 0.3, y: 0.35 }, pointer = { x: 0, y: 0, on: false };
+
+  const heat = document.createElement("canvas");
+  heat.width = heat.height = N;
+  const heatCtx = heat.getContext("2d", { willReadFrequently: true });
+  heatCtx.save(); heatCtx.scale(N, N); heatCtx.fill(outline); heatCtx.restore();
+  heatCtx.getImageData(0, 0, N, N).data.forEach((v, i) => { if (i % 4 === 3 && v > 127) mask[i >> 2] = 1; });
+  const pixels = heatCtx.createImageData(N, N);
+  const inMetal = (x, y) => x >= 0 && y >= 0 && x < 1 && y < 1 && mask[(y * N | 0) * N + (x * N | 0)] === 1;
+
+  // blue (cooling air) to pale yellow (gas temperature)
+  const stops = [[0, 28, 42, 92], [0.28, 86, 44, 120], [0.5, 190, 48, 72], [0.7, 232, 96, 36], [0.86, 250, 170, 52], [1, 255, 236, 170]];
+  const colours = Array.from({ length: 256 }, (_, i) => {
+    const k = Math.max(1, stops.findIndex((s) => s[0] >= i / 255)), a = stops[k - 1], b = stops[k];
+    const f = (i / 255 - a[0]) / (b[0] - a[0]);
+    return [1, 2, 3].map((c) => a[c] + (b[c] - a[c]) * f);
+  });
+
+  // the surface as evenly spaced points, each with its outward normal
+  const M = 480, svgPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  svgPath.setAttribute("d", OUTLINE);
+  const gap = svgPath.getTotalLength() / M;
+  const skin = Array.from({ length: M }, (_, i) => { const p = svgPath.getPointAtLength(i * gap); return { x: p.x, y: p.y }; });
+  let nose = 0, tail = 0;
+  skin.forEach((p, i) => {
+    const a = skin[(i + M - 1) % M], b = skin[(i + 1) % M], l = Math.hypot(b.x - a.x, b.y - a.y);
+    p.nx = (b.y - a.y) / l; p.ny = -(b.x - a.x) / l;
+    if (inMetal(p.x + p.nx * 0.015, p.y + p.ny * 0.015)) { p.nx = -p.nx; p.ny = -p.ny; }
+    if (p.x < skin[nose].x) nose = i;
+    if (p.x + p.y > skin[tail].x + skin[tail].y) tail = i;
+  });
+  // surface cells: nearest skin point, and heating that is strongest at the leading edge
+  const rim = [];
+  for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) {
+    const i = y * N + x;
+    if (!mask[i] || (mask[i - 1] && mask[i + 1] && mask[i - N] && mask[i + N])) continue;
+    rim.push({ i, at: nearest(x / N, y / N).at, h: 0.0044 * (1 + 1.4 * Math.exp(-(((x / N - 0.07) / 0.12) ** 2))), gasT: 1 });
+  }
+  function nearest(x, y) {
+    let at = 0, d = 9;
+    skin.forEach((p, i) => { const e = Math.hypot(p.x - x, p.y - y); if (e < d) { d = e; at = i; } });
+    return { at, d };
+  }
+  // film from a surface hole runs downstream, from nose to tail, along its own side
+  const span = (tail - nose + M) % M;
+  function downstream(from, to) {
+    const a = (from - nose + M) % M, b = (to - nose + M) % M;
+    if ((a <= span) !== (b <= span)) return -1;
+    return (a <= span ? b - a : a - b) * gap;
+  }
+
+  function holesChanged() {
+    drilled.fill(0);
+    for (const h of holes) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      if (Math.hypot(x / N - h.x, y / N - h.y) < HOLE_R && mask[y * N + x]) drilled[y * N + x] = 1;
+    }
+    for (const r of rim) {
+      r.gasT = 1;
+      for (const h of holes) {
+        const d = h.exit < 0 ? -1 : downstream(h.exit, r.at);
+        if (d >= 0) r.gasT *= 1 - 0.8 * Math.exp(-d / 0.5);
+      }
+    }
+    film = film.filter((f) => holes.includes(f.h));
+    coolFor = 0;
+    countEl.textContent = holes.length;
+  }
+  function drill(x, y) {
+    const old = holes.findIndex((h) => Math.hypot(h.x - x, h.y - y) < 0.035);
+    if (old >= 0) holes.splice(old, 1);
+    else if (!inMetal(x, y) && nearest(x, y).d > 0.04) return;
+    else if (holes.length >= MAX_HOLES) { say("That's all 8 holes. Plug one to move it."); coolFor = -120; return; }
+    else {
+      const n = nearest(x, y), p = skin[n.at], exit = n.d < FILM_REACH ? n.at : -1;
+      // a click on or just off the outline lands just inside it
+      if (!inMetal(x, y) || n.d < 0.02) { x = p.x - p.nx * 0.02; y = p.y - p.ny * 0.02; }
+      const reach = Math.abs((n.at - nose + M) % M - span) * gap + 0.07; // to the tail, and a little into the wake
+      holes.push({ x, y, age: 0, exit, reach });
+    }
+    holesChanged();
+    wake();
+  }
+  function say(text) { if (verdictEl.textContent !== text) verdictEl.textContent = text; }
+
+  /* ----- hot gas: ideal flow round the blade, from a stream function on a coarse grid ----- */
+  const CELL = 8;
+  let gx, gy, psi;
+  function solveGas() {
+    gx = Math.ceil(W / CELL) + 1; gy = Math.ceil(H / CELL) + 1;
+    psi = new Float32Array(gx * gy);
+    const solid = new Uint8Array(gx * gy);
+    let sum = 0, n = 0;
+    for (let j = 0; j < gy; j++) for (let i = 0; i < gx; i++) {
+      psi[j * gx + i] = j * CELL;
+      if (inMetal((i * CELL - box.x) / box.s, (j * CELL - box.y) / box.s)) { solid[j * gx + i] = 1; sum += j * CELL; n++; }
+    }
+    solid.forEach((s, k) => { if (s) psi[k] = sum / n; });
+    for (let it = 0; it < 260; it++) for (let j = 1; j < gy - 1; j++) for (let i = 1; i < gx - 1; i++) {
+      const k = j * gx + i;
+      if (!solid[k]) psi[k] += 1.85 * ((psi[k - 1] + psi[k + 1] + psi[k - gx] + psi[k + gx]) / 4 - psi[k]);
+    }
+  }
+  function wind(x, y) {
+    const i = clamp(x / CELL, 0, gx - 1.01), j = clamp(y / CELL, 0, gy - 1.01), a = i | 0, b = j | 0, fx = i - a, fy = j - b, k = b * gx + a;
+    const p00 = psi[k], p10 = psi[k + 1], p01 = psi[k + gx], p11 = psi[k + gx + 1];
+    return [((p01 - p00) * (1 - fx) + (p11 - p10) * fx) / CELL, -((p10 - p00) * (1 - fy) + (p11 - p01) * fy) / CELL];
+  }
+  const gasLeft = () => (narrow ? 0 : box.x - 60);
+  function seed(g, anywhere) {
+    const top = narrow ? box.y - 30 : 0, bottom = box.y + box.s + 20;
+    g.x = anywhere ? gasLeft() + Math.random() * (W - gasLeft()) : gasLeft() - Math.random() * 40;
+    g.y = top + Math.random() * (bottom - top);
+    g.speed = 2 + Math.random() * 1.6; g.life = 0; g.trail = [];
+    return g;
+  }
+  function moveGas(g) {
+    const [u, v] = wind(g.x, g.y);
+    g.x += u * g.speed; g.y += v * g.speed; g.fast = clamp((Math.hypot(u, v) - 0.7) / 0.9, 0, 1);
+    g.trail.push(g.x, g.y);
+    if (g.trail.length > 36) g.trail.splice(0, 2);
+    if (g.x > W + 60 || Math.hypot(u, v) < 0.04 || ++g.life > 900 || inMetal((g.x - box.x) / box.s, (g.y - box.y) / box.s)) seed(g, false);
+  }
+
+  function resize() {
+    if (canvas.clientWidth === W && canvas.clientHeight === H) return;
+    const dpr = Math.min(devicePixelRatio || 1, 2), a = lab.getBoundingClientRect(), b = slot.getBoundingClientRect();
+    W = canvas.clientWidth; H = canvas.clientHeight; narrow = innerWidth <= 860;
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    box = { x: b.left - a.left - lab.clientLeft, y: b.top - a.top - lab.clientTop, s: b.width };
+    solveGas();
+    gas = Array.from({ length: narrow ? 70 : 150 }, () => seed({}, true));
+    // with reduced motion the streaks are drawn once and stay still
+    if (reduceMotion) for (const g of gas) for (let k = 0; k < 18; k++) moveGas(g);
+    draw();
+  }
+
+  /* ----- one sixtieth of a second ----- */
+  function chill(cx, cy, r, k) {
+    const x0 = Math.max(0, (cx - r * 2.4) * N | 0), x1 = Math.min(N - 1, (cx + r * 2.4) * N | 0);
+    const y0 = Math.max(0, (cy - r * 2.4) * N | 0), y1 = Math.min(N - 1, (cy + r * 2.4) * N | 0);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const i = y * N + x;
+      if (mask[i]) T[i] -= T[i] * k * Math.exp(-(((x / N - cx) / r) ** 2) - ((y / N - cy) / r) ** 2);
+    }
+  }
+  function step() {
+    time += 1 / 60;
+    const sweep = 0.5 + 0.5 * Math.sin(time * 0.7), auto = !pointer.on && !reduceMotion;
+    const tx = auto ? 0.14 + 0.62 * sweep : pointer.on ? pointer.x : jet.x;
+    const ty = auto ? 0.34 + 0.32 * sweep * sweep + 0.07 * Math.sin(time * 5) : pointer.on ? pointer.y : jet.y;
+    const ease = auto ? 0.08 : 0.35;
+    jet.x += (tx - jet.x) * ease; jet.y += (ty - jet.y) * ease;
+
+    for (let pass = 0; pass < 3; pass++) {
+      for (let y = 1; y < N - 1; y++) for (let x = 1, i = y * N + 1; x < N - 1; x++, i++) {
+        if (!mask[i]) continue;
+        const c = T[i];
+        let flow = 0;
+        if (mask[i - 1]) flow += T[i - 1] - c;
+        if (mask[i + 1]) flow += T[i + 1] - c;
+        if (mask[i - N]) flow += T[i - N] - c;
+        if (mask[i + N]) flow += T[i + N] - c;
+        next[i] = drilled[i] ? c * 0.9 : c + 0.22 * flow;
+      }
+      for (const r of rim) next[r.i] += r.h * (r.gasT - T[r.i]);
+      T.set(next);
+    }
+    chill(jet.x, jet.y, 0.085, 0.09);
+
+    if (!reduceMotion) {
+      gas.forEach(moveGas);
+      const puff = (x, y, s) => { const a = Math.random() * TAU; mist.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, l: 1 }); };
+      for (let i = 0; i < 3; i++) puff(jet.x, jet.y, 0.006);
+      for (const m of mist) { m.x += m.vx; m.y += m.vy; m.vx *= 0.965; m.vy *= 0.965; m.l -= 0.028; }
+      mist = mist.filter((m) => m.l > 0);
+      for (const h of holes) if (h.exit >= 0 && Math.random() < 0.35) film.push({ h, d: 0, off: 0.006 + Math.random() * 0.016, v: 0.004 + Math.random() * 0.003 });
+      for (const f of film) f.d += f.v;
+      film = film.filter((f) => f.d < Math.min(0.6, f.h.reach));
+    }
+    let max = 0;
+    for (let i = 0; i < N * N; i++) if (mask[i] && !drilled[i] && T[i] > max) max = T[i];
+    for (const h of holes) h.age++;
+    shown += (600 + 900 * max - shown) * 0.1;
+    if (shown < LIMIT || coolFor < 0) coolFor++; else coolFor = 0;
+  }
+
+  function report() {
+    tempEl.textContent = (Math.round(shown / 5) * 5).toLocaleString("en-US") + " °C";
+    const saved = shown < LIMIT && coolFor > 120, n = holes.length;
+    lab.classList.toggle("saved", shown < LIMIT);
+    if (coolFor < 0) return;
+    if (saved && n && (!best || n < best)) best = n;
+    say(saved ? `Blade saved with ${n} hole${n === 1 ? "" : "s"}. ` + (n > best ? `Your best is ${best}.` : "Can you do it with fewer?")
+      : shown < LIMIT ? "Under 1,000 °C. Hold it there." : shown < 1120 ? "Nearly there. Keep it cool." : "Hottest spot. The metal is softening.");
+  }
+
+  /* ----- drawing ----- */
+  // point on the surface a distance d downstream of a hole, lifted off the metal by off
+  function onFilm(h, d, off) {
+    const a = (h.exit - nose + M) % M, dir = a <= span ? 1 : -1, left = dir > 0 ? span - a : a - span;
+    const steps = Math.min(d / gap, left), p = skin[(Math.round(h.exit + dir * steps) + M * 2) % M], past = d - steps * gap;
+    return [p.x + p.nx * off + past * 0.45, p.y + p.ny * off + past * 0.89]; // beyond the tail it trails off along the wake
+  }
+  function draw() {
+    for (let i = 0; i < N * N; i++) {
+      // colour one cell past the edge too, so the crisp outline never shows a gap
+      const v = mask[i] ? T[i] : Math.max(mask[i - 1] ? T[i - 1] : 0, mask[i + 1] ? T[i + 1] : 0, mask[i - N] ? T[i - N] : 0, mask[i + N] ? T[i + N] : 0);
+      const c = colours[clamp((v - 0.12) / 0.8 * 255, 0, 255) | 0], o = i * 4;
+      pixels.data[o] = c[0]; pixels.data[o + 1] = c[1]; pixels.data[o + 2] = c[2]; pixels.data[o + 3] = 255;
+    }
+    heatCtx.putImageData(pixels, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.lineCap = "round";
+
+    for (const g of gas) {
+      if (g.trail.length < 6) continue;
+      const fade = clamp((box.y + box.s + 20 - g.y) / 50, 0, 1) * (narrow ? clamp((g.y - box.y + 30) / 50, 0, 1) : clamp((g.x - gasLeft()) / 120, 0, 1));
+      ctx.strokeStyle = `rgba(${200 + 20 * g.fast | 0},${120 - 60 * g.fast | 0},${60 - 30 * g.fast | 0},${fade * (0.28 + 0.4 * g.fast)})`;
+      ctx.lineWidth = 1.4 + g.fast * 1.4;
+      ctx.beginPath(); ctx.moveTo(g.trail[0], g.trail[1]);
+      for (let k = 2; k < g.trail.length; k += 2) ctx.lineTo(g.trail[k], g.trail[k + 1]);
+      ctx.stroke();
+    }
+
+    ctx.save();
+    ctx.translate(box.x, box.y); ctx.scale(box.s, box.s);
+    // cooling film hugging the surface
+    for (const h of holes) {
+      if (h.exit < 0) continue;
+      ctx.lineWidth = 0.026; ctx.lineCap = "butt";
+      const reach = Math.min(0.5, h.reach, h.age * 0.008);
+      for (let d = 0; d < reach; d += 0.0125) {
+        ctx.strokeStyle = `rgba(74,150,200,${0.5 * (1 - d / Math.min(0.5, h.reach))})`;
+        ctx.beginPath(); ctx.moveTo(...onFilm(h, d, 0.012)); ctx.lineTo(...onFilm(h, d + 0.0125, 0.012)); ctx.stroke();
+      }
+      ctx.lineCap = "round";
+    }
+    ctx.lineWidth = 2 / box.s;
+    for (const f of film) {
+      ctx.strokeStyle = `rgba(28,84,140,${0.9 * (1 - f.d / 0.6)})`;
+      const off = f.off + f.d * 0.03;
+      ctx.beginPath(); ctx.moveTo(...onFilm(f.h, Math.max(0, f.d - 0.03), off)); ctx.lineTo(...onFilm(f.h, f.d, off)); ctx.stroke();
+    }
+    // metal
+    ctx.shadowColor = `rgba(214,84,30,${0.55 * clamp((shown - 960) / 450, 0, 1)})`; ctx.shadowBlur = 50;
+    ctx.fillStyle = "#b5402b"; ctx.fill(outline);
+    ctx.shadowBlur = 0;
+    ctx.save();
+    ctx.clip(outline); ctx.imageSmoothingQuality = "high"; ctx.drawImage(heat, 0, 0, 1, 1);
+    ctx.lineWidth = 2 / box.s;
+    for (const m of mist) {
+      ctx.strokeStyle = `rgba(214,238,255,${m.l * 0.85})`;
+      ctx.beginPath(); ctx.moveTo(m.x - m.vx * 3, m.y - m.vy * 3); ctx.lineTo(m.x, m.y); ctx.stroke();
+    }
+    ctx.restore();
+    ctx.strokeStyle = "#2b2118"; ctx.lineWidth = 2.5 / box.s; ctx.stroke(outline);
+    // holes, with a slot to the surface when they feed a film
+    for (const h of holes) {
+      const r = HOLE_R * Math.min(1, h.age / 8 + 0.2);
+      if (h.exit >= 0) {
+        ctx.strokeStyle = "#10182f"; ctx.lineWidth = r * 1.1;
+        ctx.beginPath(); ctx.moveTo(h.x, h.y); ctx.lineTo(...onFilm(h, 0, 0.004)); ctx.stroke();
+      }
+      ctx.fillStyle = "#10182f"; ctx.beginPath(); ctx.arc(h.x, h.y, r, 0, TAU); ctx.fill();
+      ctx.strokeStyle = "#d6eeff"; ctx.lineWidth = 1.5 / box.s; ctx.stroke();
+    }
+    ctx.restore();
+
+    const jx = box.x + jet.x * box.s, jy = box.y + jet.y * box.s;
+    ctx.beginPath(); ctx.arc(jx, jy, 13, 0, TAU);
+    ctx.strokeStyle = "#fffaf2"; ctx.lineWidth = 5; ctx.stroke();
+    ctx.strokeStyle = "#1c2a5c"; ctx.lineWidth = 2.5; ctx.stroke();
+  }
+
+  /* ----- controls ----- */
+  const place = (e) => { const r = slot.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+  const follow = (e) => { [pointer.x, pointer.y] = place(e); pointer.on = true; wake(); };
+  slot.addEventListener("pointermove", follow);
+  slot.addEventListener("pointerdown", follow);
+  for (const type of ["pointerleave", "pointercancel"]) slot.addEventListener(type, () => (pointer.on = false));
+  slot.addEventListener("click", (e) => drill(...place(e)));
+  slot.addEventListener("keydown", (e) => {
+    const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (move) {
+      if (!pointer.on) { pointer.x = jet.x; pointer.y = jet.y; pointer.on = true; }
+      pointer.x = clamp(pointer.x + move[0] * 0.03, 0, 1); pointer.y = clamp(pointer.y + move[1] * 0.03, 0, 1);
+    } else if (e.key === "Enter" || e.key === " ") { if (pointer.on) drill(pointer.x, pointer.y); else drill(jet.x, jet.y); }
+    else return;
+    e.preventDefault();
+  });
+  slot.addEventListener("blur", () => (pointer.on = false));
+  resetEl.addEventListener("click", () => { holes = []; holesChanged(); wake(); });
+
+  /* ----- loop: only while on screen, at the same speed on any display ----- */
+  let visible = false, raf = 0, last = 0, owed = 0, ticks = 0;
+  function wake() { if (visible && !raf) { last = performance.now(); raf = requestAnimationFrame(loop); } }
+  function loop(now) {
+    raf = 0;
+    if (!visible) return;
+    owed = Math.min(owed + (now - last) * 0.06, 3); last = now;
+    if (owed >= 0.9) {
+      while (owed >= 0.9) { step(); owed--; if (++ticks % 8 === 0) report(); }
+      draw();
+    }
+    raf = requestAnimationFrame(loop);
+  }
+  new ResizeObserver(resize).observe(lab);
+  new IntersectionObserver(([en]) => { visible = en.isIntersecting; wake(); }).observe(lab);
 }
 
 /* ---------- MUSIC ---------- */
