@@ -7,7 +7,7 @@ dependencies (fonts are self-hosted in `media/fonts/`). Hosted on GitHub Pages.
 
 | File | What it is |
 | --- | --- |
-| `index.html` | Home (beige) |
+| `index.html` | Home (beige), with the chain-reaction machine and its four drawers |
 | `research.html` | Research (beige, thermal accent) |
 | `hobbies.html` | Rockets & planes ("launch pad" theme) |
 | `music.html` | Music (dark purple) |

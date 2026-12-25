@@ -139,82 +139,268 @@ function initFilters(root, itemSel) {
   });
 }
 
-/* ---------- HOME: potential flow streamlines around the cursor ---------- */
+/* ---------- HOME: the chain-reaction machine ---------- */
+const TAU = Math.PI * 2;
+const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
+const mix = (a, b, t) => a + (b - a) * t;
+const ease = (t) => { t = clamp(t); return t * t * (3 - 2 * t); };
+const span = (t, a, b) => clamp((t - a) / (b - a)); // 0 before a, 1 after b
+
+/* machine sounds, made in the browser */
+const audio = {
+  on: true, ctx: null,
+  // browsers only allow sound after a click, so this is called from click handlers
+  wake() { if (!this.on) return; try { this.ctx ||= new (window.AudioContext || window.webkitAudioContext)(); this.ctx.resume(); } catch {} },
+  get ready() { return this.on && this.ctx?.state === "running"; },
+  tone(freq, { dur = 0.9, vol = 0.16, type = "triangle" } = {}) {
+    if (!this.ready) return;
+    const c = this.ctx, t = c.currentTime, g = c.createGain();
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+    g.connect(c.destination);
+    for (const [m, v] of [[1, 1], [2, 0.3]]) { const o = c.createOscillator(), q = c.createGain(); o.type = m === 1 ? type : "sine"; o.frequency.value = freq * m; q.gain.value = v; o.connect(q); q.connect(g); o.start(t); o.stop(t + dur); }
+  },
+  // filtered noise: match strike, steam, rocket
+  hiss(freq, dur, vol, q = 0.8) {
+    if (!this.ready) return;
+    const c = this.ctx, t = c.currentTime, n = c.sampleRate * dur | 0, b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = b; f.type = "bandpass"; f.frequency.value = freq; f.Q.value = q;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + dur * 0.15); g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+    s.connect(f); f.connect(g); g.connect(c.destination); s.start(t);
+  },
+};
+
 function initHome() {
-  const canvas = $("#flow");
-  if (!canvas) return;
-  const ctx = canvas.getContext("2d");
-  const hero = canvas.parentElement;
-  let W = 0, H = 0, dpr = 1;
-  const N = window.innerWidth < 700 ? 60 : 120, TRAIL = 46;
-  let parts = [];
-  const target = { x: 0, y: 0, active: false };
-  const cyl = { x: 0, y: 0, a: 70 };
+  if (!$("#rig")) return;
+  const NS = "http://www.w3.org/2000/svg";
+  const add = (parent, tag, at) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); parent.append(e); return e; };
+  const move = (id, x, y, r = 0, sx = 1, sy = sx) => el[id].setAttribute("transform", `translate(${x} ${y}) rotate(${r}) scale(${sx} ${sy})`);
+  const el = {};
+  for (const id of ["match", "mflame", "cflame", "kettle", "lid", "steam", "wheel", "vanes", "string", "tree", "keys", "notes", "plunger", "count", "apple", "rocket", "rflame", "chute", "smoke", "trail", "cable", "strike", "sound", "strip", "rig", "pic", "hero", "d-research", "d-blog", "d-music", "d-hobbies"]) el[id] = $("#" + id);
+  const kbody = $$(".kbody"), wMoves = $("#w-moves"), wFly = $("#w-fly");
 
-  function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
-    W = hero.clientWidth; H = hero.clientHeight;
-    canvas.width = W * dpr; canvas.height = H * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    cyl.a = Math.max(45, Math.min(90, W / 16));
+  // flames are the same drawing at different sizes
+  for (const id of ["mflame", "cflame", "rflame"]) {
+    add(el[id], "path", { d: "M0 0C-13 -8 -9 -22 0 -38C9 -22 13 -8 0 0Z", fill: "#e8641b", stroke: "none" });
+    add(el[id], "path", { d: "M0 -1C-6 -6 -5 -13 0 -21C5 -13 6 -6 0 -1Z", fill: "#ffd070", stroke: "none" });
   }
-  function spawn(p, anywhere) {
-    p.x = anywhere ? Math.random() * W : -20 - Math.random() * 60;
-    p.y = Math.random() * H;
-    p.trail = [];
-    p.speed = 0.7 + Math.random() * 0.6;
-    return p;
+  for (let i = 0; i < 8; i++) add(el.vanes, "path", { d: "M0 0C12 -14 14 -36 -4 -54C-20 -44 -16 -18 0 0Z", fill: i % 2 ? "#7fb2c9" : "#fffaf2", transform: `rotate(${i * 45})` });
+
+  // fifteen white keys, C4 to C6
+  const KEY = 24, KX = 633, KY = 262, WHITE = [0, 2, 4, 5, 7, 9, 11];
+  const semis = (i) => WHITE[i % 7] + 12 * (i / 7 | 0), hz = (s) => 261.63 * 2 ** (s / 12);
+  const keys = [];
+  for (let i = 0; i < 15; i++) keys.push({ x: KX + i * KEY + KEY / 2, note: semis(i), press: 0, e: add(el.keys, "rect", { x: KX + i * KEY, y: KY, width: KEY, height: 46, rx: 2, fill: "#fffaf2" }) });
+  for (let i = 0; i < 14; i++) if (![2, 6].includes(i % 7)) keys.push({ x: KX + (i + 1) * KEY, note: semis(i) + 1, press: 0, black: true, e: add(el.keys, "rect", { x: KX + (i + 1) * KEY - 7, y: KY, width: 14, height: 27, rx: 2, fill: "#2b2118" }) });
+  const strikeKey = (k) => { k.press = 1; audio.tone(hz(k.note)); puffNote(k.x); };
+
+  /* --- the timetable, in seconds --- */
+  const LIT = 1.25, STEAM = 2.7, SNAP = 4.9, FALL = 0.42;
+  const hops = [[0, 0.34], [2, 0.34], [4, 0.34], [7, 0.5], [6, 0.34], [4, 0.34], [8, 0.34], [9, 0.34], [11, 0.5], [14, 0.62]]; // [key, seconds until next landing]
+  const lands = []; { let t = SNAP + FALL; for (const [k, d] of hops) { lands.push({ t, x: keys[k].x, k, d }); t += d; } }
+  const PRESS = lands.at(-1).t + lands.at(-1).d, GO = PRESS + 1.75, AWAY = GO + 0.7, FLY = 3.6, CHUTE = AWAY + FLY + 0.2, HOME = CHUTE + 3.4, END = HOME + 0.8;
+  const APPLE = { x: 612, y: 196 }, PAD = { x: 1206, y: 245 };
+
+  let t = -1, clock = 0, wait = 0, played = false, spin = 0, angle = 0, tug = 0, hop = 0, hopV = 0, poke = 0, done = new Set(), bits = [], follow = null;
+
+  /* --- small particles: steam, smoke, sparks, notes --- */
+  function bit(layer, tag, at, p) { const e = add(el[layer], tag, at); bits.push({ e, age: 0, vx: 0, vy: 0, grow: 0, s: 1, ...p }); return e; }
+  const steamPuff = () => bit("steam", "circle", { r: 7, fill: "#fffaf2", stroke: "#cdb996", "stroke-width": 2 }, { x: 326, y: 184, vx: 95 + Math.random() * 45, vy: -30 - Math.random() * 28, grow: 1.7, life: 0.95, s: 0.5 });
+  const smokePuff = (x, y, vx, vy, layer = "smoke", life = 1.5, s = 1) => bit(layer, "circle", { r: 13, ...(layer === "trail" ? { fill: Math.random() < 0.5 ? "#e8d6b6" : "#e0caa4" } : { fill: Math.random() < 0.3 ? "#e9d7b8" : "#fffaf2", stroke: "#d3bf9d", "stroke-width": 2 }) }, { x, y, vx, vy, grow: 0.9, life, s });
+  const puffNote = (x) => { const e = bit("notes", "path", { d: "M-2 6A6 4.6 0 1 1 4 2V-20L16 -24V-17L4 -13", fill: ["#b5652b", "#2f4858", "#c0392b"][Math.random() * 3 | 0] }, { x, y: 236, vx: (Math.random() - 0.5) * 40, vy: -75, life: 1.5, wob: Math.random() * TAU }); return e; };
+  const once = (name, at, fn) => { if (t >= at && !done.has(name)) { done.add(name); fn(); } };
+
+  /* --- rocket flight: up beside the portrait, over it, then away behind the headline --- */
+  let sky = -300, route = [];
+  function measure() {
+    // the sky is however much page there is above the machine, in drawing units
+    sky = innerWidth < 861 ? -330 : -el.strip.offsetTop / (el.rig.clientWidth / 1280);
+    route = [[1206, 245], [1206, 60], [1206, sky + 130], [1080, sky + 15], [860, sky + 45], [560, sky + 70], [240, sky + 180], [-180, sky + 90]];
   }
-  // uniform flow U past a cylinder of radius a (classic potential flow)
-  function vel(x, y) {
-    const dx = x - cyl.x, dy = y - cyl.y;
-    const r2 = dx * dx + dy * dy, a2 = cyl.a * cyl.a;
-    if (r2 < a2 * 0.98) return [0, 0, true];
-    const r4 = r2 * r2;
-    return [1 - a2 * (dx * dx - dy * dy) / r4, -2 * a2 * dx * dy / r4, false];
+  measure(); addEventListener("resize", measure);
+  function flight(u) {
+    const n = route.length - 1, f = clamp(u) * n, i = Math.min(n - 1, f | 0), k = f - i;
+    const g = (j) => route[clamp(j, 0, n)];
+    const c = (a) => { const [p0, p1, p2, p3] = [g(i - 1)[a], g(i)[a], g(i + 1)[a], g(i + 2)[a]]; return 0.5 * (2 * p1 + (p2 - p0) * k + (2 * p0 - 5 * p1 + 4 * p2 - p3) * k * k + (3 * p1 - p0 - 3 * p2 + p3) * k ** 3); };
+    return [c(0), c(1)];
   }
-  resize();
-  parts = Array.from({ length: N }, () => spawn({}, true));
-  window.addEventListener("resize", resize);
-  hero.addEventListener("pointermove", (e) => {
-    const r = hero.getBoundingClientRect();
-    target.x = e.clientX - r.left; target.y = e.clientY - r.top; target.active = true;
-  });
-  hero.addEventListener("pointerleave", () => (target.active = false));
 
-  let t = 0, running = true;
-  new IntersectionObserver(([en]) => { running = en.isIntersecting; if (running) requestAnimationFrame(frame); }).observe(hero);
+  function start(byHand) {
+    if (t >= 0) return;
+    if (byHand) audio.wake();
+    t = 0; played = true; done.clear(); measure();
+    el.strike.textContent = "Running…"; el.strike.setAttribute("aria-disabled", "true");
+    if (byHand && innerWidth < 861) el.strip.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
+  }
+  el.strike.addEventListener("click", () => start(true));
+  el.sound.addEventListener("click", () => { audio.on = !audio.on; audio.wake(); el.sound.setAttribute("aria-pressed", audio.on); });
 
-  function frame() {
-    if (!running) return;
-    t += 0.004;
-    // cylinder drifts on a slow figure-eight when the cursor is away
-    const idleX = W * (0.62 + 0.18 * Math.sin(t * 1.3)), idleY = H * (0.5 + 0.22 * Math.sin(t * 2.1));
-    const tx = target.active ? target.x : idleX, ty = target.active ? target.y : idleY;
-    cyl.x += (tx - cyl.x) * 0.06; cyl.y += (ty - cyl.y) * 0.06;
+  // toys: every part also works on its own
+  el.keys.addEventListener("pointerdown", (e) => { const k = keys.find((q) => q.e === e.target); if (k) { audio.wake(); strikeKey(k); } });
+  el.kettle.addEventListener("pointerdown", () => { audio.wake(); poke = 0.7; audio.hiss(3200, 0.6, 0.05); });
+  el.wheel.addEventListener("pointermove", (e) => { spin = clamp(spin + (e.movementX || 0) * 0.35, -16, 16); });
+  el.wheel.addEventListener("pointerdown", () => { spin = 14; });
+  el.rocket.addEventListener("pointerdown", () => { if ((t < 0 || t < PRESS) && hop === 0) { audio.wake(); hopV = 230; audio.hiss(320, 0.5, 0.2); } });
+  $("#match").addEventListener("pointerdown", () => start(true));
+  $("#match").style.cursor = "pointer";
+  // on a phone the view follows the action until the visitor swipes
+  el.strip.addEventListener("pointerdown", () => { follow = null; });
 
-    ctx.clearRect(0, 0, W, H);
-    for (const p of parts) {
-      const [u, v, inside] = vel(p.x, p.y);
-      const s = 2.4 * p.speed;
-      p.x += u * s; p.y += v * s;
-      p.trail.push([p.x, p.y, Math.hypot(u, v)]);
-      if (p.trail.length > TRAIL) p.trail.shift();
-      if (inside || p.x > W + 30 || p.y < -30 || p.y > H + 30) spawn(p, false);
-      if (p.trail.length < 2) continue;
-      for (let i = 1; i < p.trail.length; i++) {
-        const [x0, y0] = p.trail[i - 1], [x1, y1, sp] = p.trail[i];
-        // faster flow = warmer colour (copper), slower = pale sand
-        const warm = Math.min(1, Math.max(0, (sp - 0.6) / 1.2));
-        const r = 217 - 36 * warm, g = 167 - 66 * warm, b = 119 - 76 * warm;
-        ctx.strokeStyle = `rgba(${r | 0},${g | 0},${b | 0},${(i / p.trail.length) * 0.7})`;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  function flame(id, x, y, s) {
+    const f = 1 + 0.1 * Math.sin(clock * 31) + 0.07 * Math.sin(clock * 47);
+    move(id, x, y, 4 * Math.sin(clock * 13), s, s * f);
+    el[id].style.display = s > 0.02 ? "" : "none";
+  }
+
+  function frame(dt) {
+    clock += dt;
+    if (t >= 0) t += dt;
+    else if (!played && !reduceMotion && !document.hidden) { wait += dt; if (wait > 6) start(false); }
+    const T = t < 0 ? 0 : t;
+
+    /* match */
+    once("strike", 0.25, () => audio.hiss(4200, 0.45, 0.12));
+    let mx = 104, my = 279, mr = t < 0 && !reduceMotion ? 5 * Math.sin(clock * 9) * Math.max(0, Math.sin(clock * 1.3)) ** 6 : 0;
+    if (t >= 0) {
+      const drag = ease(span(t, 0.05, 0.4)), carry = ease(span(t, 0.5, 1.15)), back = ease(span(t, 1.45, 2.1));
+      mx = 58 + 58 * drag; my = 285;
+      if (t < 0.05) mx = 58;
+      mx = mix(mix(mx, 214, carry), 104, back); my = mix(my, 280, carry) - 46 * Math.sin(Math.PI * carry) - 30 * Math.sin(Math.PI * back); if (back) my = mix(280, 279, back) - 30 * Math.sin(Math.PI * back);
+    }
+    move("match", mx, my, mr);
+    const mf = t < 0 ? 0 : span(t, 0.28, 0.42) * (1 - span(t, 1.5, 1.7));
+    flame("mflame", 0, 0, mf * 0.8);
+    once("out", 1.7, () => smokePuff(mx, my - 6, 6, -40, "smoke", 0.9, 0.35));
+
+    /* kettle: warms from slate to copper, rattles, then steams */
+    const fire = t < 0 ? 0 : span(t, LIT, LIT + 0.35) * (1 - span(t, HOME - 1.6, HOME - 1));
+    flame("cflame", 235, 285, fire * 0.95);
+    const hot = t < 0 ? 0 : ease(span(t, LIT + 0.1, STEAM + 0.4)) * (1 - ease(span(t, CHUTE, END - 0.1)));
+    const col = [[108, 143, 158], [212, 92, 40]], rgb = `rgb(${[0, 1, 2].map((i) => mix(col[0][i], col[1][i], hot) | 0)})`;
+    for (const k of kbody) k.setAttribute("fill", rgb);
+    const steaming = t >= STEAM && t < PRESS + 0.6;
+    poke = Math.max(0, poke - dt);
+    const shake = Math.max(poke > 0 ? 1 : 0, t < 0 ? 0 : span(t, 2, STEAM) * (t < PRESS + 0.6 ? 1 : 0));
+    move("kettle", 0.9 * shake * Math.sin(clock * 53), 0);
+    move("lid", 0, -5.5 * shake * Math.abs(Math.sin(clock * 24)));
+    if ((steaming || poke > 0) && Math.random() < dt * 34) steamPuff();
+    once("steam", STEAM, () => audio.hiss(3000, 2.6, 0.05));
+    wMoves.style.transform = hot > 0.02 ? `translateY(${-5 * hot * (0.5 + 0.5 * Math.sin(clock * 6))}px) rotate(${2 * hot * Math.sin(clock * 5)}deg)` : "";
+
+    /* wheel, string and tree */
+    if (steaming && t > STEAM + 0.35) spin += (13 - spin) * dt * 1.6; else spin *= 1 - dt * 0.7;
+    angle += spin * dt; move("wheel", 424, 188, angle * 57.3);
+    const wind = t < 0 ? 0 : ease(span(t, STEAM + 0.6, SNAP)), loose = t >= SNAP;
+    let lean = -7 * wind;
+    if (loose) { const k = t - SNAP; lean = -7 * Math.exp(-k * 2.6) * Math.cos(k * 13); }
+    el.tree.setAttribute("transform", `rotate(${lean} 564 290)`);
+    const a = (lean * Math.PI) / 180, bx = 564 - 28 * Math.cos(a) + 128 * Math.sin(a), by = 290 - 128 * Math.cos(a) - 28 * Math.sin(a);
+    // the string lets go of the tree, drops, and is tied on again at the end
+    const tied = t < 0 || !loose || t > END - 0.7, drop = loose ? ease(span(t, SNAP, SNAP + 0.5)) : 0;
+    const ex = tied ? bx : mix(bx, 462, drop), ey = tied ? by : mix(by, 316, drop), sag = tied ? 46 * (1 - wind * (loose ? 0 : 1)) : 10;
+    el.string.setAttribute("d", `M424 188Q${(424 + ex) / 2} ${(188 + ey) / 2 + sag * 2} ${ex} ${ey}`);
+    once("snap", SNAP, () => audio.tone(110, { dur: 0.35, vol: 0.2 }));
+
+    /* apple: falls, plays the piano, lands on the button */
+    let ax = APPLE.x, ay = APPLE.y, ar = 0, squash = 0;
+    if (t < SNAP) { const w = (lean * Math.PI) / 180, dx = APPLE.x - 564, dy = APPLE.y - 290; ax = 564 + dx * Math.cos(w) - dy * Math.sin(w); ay = 290 + dx * Math.sin(w) + dy * Math.cos(w); ar = lean * 2 + (t > 2 ? 3 * Math.sin(clock * 20) * wind : 0); }
+    else if (t < lands[0].t) { const u = span(t, SNAP, lands[0].t); ax = mix(605, lands[0].x, u); ay = mix(196, KY - 14, u * u); ar = 90 * u; }
+    else if (t < PRESS) {
+      let i = lands.length - 1; while (t < lands[i].t) i--;
+      const h = lands[i], next = lands[i + 1], u = (t - h.t) / h.d, up = 3000 * h.d * h.d / 8;
+      ax = mix(h.x, next ? next.x : 1055, u); ay = mix(KY - 14, next ? KY - 14 : 253, u) - up * 4 * u * (1 - u);
+      ar = 90 + (i + u) * 70; squash = Math.max(0, 1 - Math.min(u, 1 - u) * h.d / 0.05);
+    } else if (t >= PRESS) {
+      // rides the button, then hops back up to its branch while the rocket floats home
+      const back = ease(span(t, CHUTE + 0.6, CHUTE + 1.9));
+      ax = mix(1055, APPLE.x, back); ay = mix(259, APPLE.y, back) - 150 * Math.sin(Math.PI * back); ar = 720 * (1 - back);
+    }
+    if (t < 0) { ax = APPLE.x; ay = APPLE.y; ar = 0; }
+    // squash first, then rotate, so it always flattens against the keys
+    el.apple.setAttribute("transform", `translate(${ax} ${ay + 4 * squash}) scale(${1 + 0.18 * squash} ${1 - 0.22 * squash}) rotate(${ar})`);
+    lands.forEach((h, i) => once("k" + i, h.t, () => strikeKey(keys[h.k])));
+    for (const k of keys) { k.press = Math.max(0, k.press - dt * 4.5); k.e.setAttribute("transform", `translate(0 ${7 * k.press})`); if (!k.black) k.e.setAttribute("fill", k.press > 0.05 ? "#ffd9a0" : "#fffaf2"); }
+
+    /* button, countdown, spark along the cable */
+    once("press", PRESS, () => audio.tone(160, { dur: 0.25, vol: 0.25, type: "square" }));
+    const down = t < 0 ? 0 : span(t, PRESS, PRESS + 0.06) * (1 - span(t, CHUTE + 0.5, CHUTE + 0.8));
+    move("plunger", 0, 8 * down);
+    const n = 3 - ((t - PRESS - 0.1) / 0.5 | 0), counting = t > PRESS + 0.1 && t < GO - 0.1;
+    el.count.textContent = counting && n > 0 ? n : t >= GO - 0.1 && t < HOME ? "Go" : "";
+    for (const c of [3, 2, 1]) once("c" + c, PRESS + 0.1 + (3 - c) * 0.5, () => audio.tone(660, { dur: 0.18, vol: 0.12 }));
+    if (t > PRESS + 0.2 && t < GO) { const q = el.cable.getPointAtLength(el.cable.getTotalLength() * span(t, PRESS + 0.2, GO)); if (Math.random() < dt * 60) bit("smoke", "circle", { r: 4, fill: Math.random() < 0.5 ? "#e8641b" : "#ffc04d" }, { x: q.x, y: q.y, vx: (Math.random() - 0.5) * 120, vy: -90 * Math.random() - 20, ay: 300, life: 0.35 }); }
+
+    /* rocket */
+    once("go", GO, () => { audio.hiss(240, 3.2, 0.5, 0.5); });
+    hopV -= 620 * dt; hop += hopV * dt; if (hop <= 0) { hop = 0; hopV = 0; }
+    let rx = PAD.x, ry = PAD.y - hop, rr = 0, burn = hop > 0 && hopV > 0 ? 0.8 : 0, open = 0;
+    if (t >= GO && t < AWAY) { burn = span(t, GO, GO + 0.2); rx += 1.6 * Math.sin(clock * 70); if (Math.random() < dt * 70) smokePuff(PAD.x + (Math.random() - 0.5) * 30, 308, (Math.random() - 0.5) * 230, -14 * Math.random()); }
+    else if (t >= AWAY && t < CHUTE) {
+      const u = span(t, AWAY, AWAY + FLY) ** 1.55, q = flight(u), r = flight(u + 0.006);
+      rx = q[0]; ry = q[1]; rr = u < 0.004 ? 0 : Math.atan2(r[1] - q[1], r[0] - q[0]) * 57.3 + 90; burn = 1.25;
+      if (u >= 0.99) { ry = -900; burn = 0; }
+      else if (Math.random() < dt * 60) { const b = (rr * Math.PI) / 180; smokePuff(rx - Math.sin(b) * 66, ry + Math.cos(b) * 66, (Math.random() - 0.5) * 26, 0, "trail", 1.7, 0.6); }
+    } else if (t >= CHUTE) {
+      const u = span(t, CHUTE, HOME); open = 1 - span(t, HOME, HOME + 0.35);
+      ry = mix(sky - 100, PAD.y, 1 - (1 - u) ** 1.25); rx = PAD.x + 14 * Math.sin(u * 9) * (1 - u); rr = 7 * Math.cos(u * 9) * (1 - u);
+    }
+    move("rocket", rx, ry, rr);
+    flame("rflame", 0, 58, 0); if (burn) { el.rflame.style.display = ""; move("rflame", 0, 58, 180 + 4 * Math.sin(clock * 40), 1.05 * burn, burn * (1.25 + 0.2 * Math.sin(clock * 55))); }
+    el.chute.style.display = open > 0.02 ? "" : "none"; el.chute.setAttribute("transform", `translate(0 ${-66 * (1 - open)}) scale(${0.4 + 0.6 * open} ${open})`);
+    once("land", HOME, () => { audio.tone(196, { dur: 0.3 }); for (let i = 0; i < 6; i++) smokePuff(PAD.x, 308, (i - 2.5) * 45, -8, "smoke", 0.8, 0.5); });
+
+    /* each drawer pops open as the reaction reaches it */
+    [["d-research", STEAM + 0.3], ["d-blog", SNAP], ["d-music", lands[0].t], ["d-hobbies", GO]].forEach(([id, at]) => el[id].classList.toggle("lit", t >= at));
+
+    /* the page itself joins in: the portrait hops and "fly" takes off */
+    const pass = t < 0 ? 0 : Math.sin(Math.PI * span(t, AWAY + 1.7, AWAY + 2.5)), rumble = t >= GO && t < AWAY + 1 ? 1.4 : 0;
+    el.pic.style.transform = pass || rumble ? `translate(${rumble * Math.sin(clock * 61)}px,${-10 * pass}px) rotate(${-2.5 * pass}deg)` : "";
+    const lift = t < 0 ? 0 : Math.sin(Math.PI * span(t, AWAY + 2.55, AWAY + 3.9));
+    wFly.style.transform = lift ? `translate(${14 * lift}px,${-24 * lift}px) rotate(${-14 * lift}deg)` : "";
+
+    /* particles */
+    for (const b of bits) {
+      b.age += dt; b.vy += (b.ay || 0) * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.s += b.grow * dt; b.vx *= 1 - dt * 0.8;
+      const k = b.age / b.life;
+      b.e.setAttribute("transform", `translate(${b.x + (b.wob ? 7 * Math.sin(b.wob + b.age * 6) : 0)} ${b.y}) scale(${b.s})`);
+      b.e.setAttribute("opacity", clamp((1 - k) * 1.8));
+      if (k >= 1) b.e.remove();
+    }
+    bits = bits.filter((b) => b.age < b.life);
+
+    /* phone: keep the action in view */
+    if (t >= 0 && el.strip.scrollWidth > el.strip.clientWidth + 4) {
+      if (t < 0.1) follow = el.strip.scrollLeft;
+      if (follow !== null) {
+        const focus = t < 2.2 ? 170 : t < SNAP - 0.6 ? 340 : t < SNAP ? 540 : t < PRESS ? ax + 30 : 1120;
+        const want = clamp(focus * (el.strip.scrollWidth / 1280) - el.strip.clientWidth / 2, 0, el.strip.scrollWidth - el.strip.clientWidth);
+        follow += (want - follow) * Math.min(1, dt * 4); el.strip.scrollLeft = follow;
       }
     }
-    requestAnimationFrame(frame);
+    if (t >= END) { t = -1; seen(); el.strike.textContent = "Strike it again"; el.strike.removeAttribute("aria-disabled"); }
+    return t >= 0 || bits.length || Math.abs(spin) > 0.05 || hop > 0 || poke > 0 || keys.some((k) => k.press > 0);
   }
-  if (!reduceMotion) requestAnimationFrame(frame);
+
+  // it starts by itself once per visit; after that only when asked
+  function seen() { try { sessionStorage.setItem("machine-seen", "1"); } catch (e) { /* private mode */ } }
+  try { played = sessionStorage.getItem("machine-seen") === "1"; } catch (e) { /* private mode */ }
+
+  let raf = 0, last = 0, inView = true;
+  function loop(now) {
+    raf = 0;
+    if (!inView || document.hidden) return;
+    if (now - last > 12) { // about 60 frames a second, also on faster screens
+      const busy = frame(Math.min(0.04, (now - last) / 1000)); last = now;
+      if (!busy && reduceMotion) return; // with reduced motion nothing moves until asked
+    }
+    raf = requestAnimationFrame(loop);
+  }
+  const wake = () => { if (!raf) raf = requestAnimationFrame(loop); };
+  new IntersectionObserver(([en]) => { inView = en.isIntersecting; wake(); }).observe(el.hero);
+  document.addEventListener("visibilitychange", wake);
+  for (const ev of ["pointermove", "pointerdown", "click"]) el.hero.addEventListener(ev, wake);
+  wake();
 }
 
 /* ---------- RESEARCH ---------- */

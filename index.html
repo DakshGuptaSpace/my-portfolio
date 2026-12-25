@@ -9,7 +9,7 @@
 <meta property="og:description" content="Daksh Gupta, aerospace engineer at IIT Kharagpur working on convective heat transfer and turbine cooling. Also rockets, model aircraft, music and physics writing.">
 <link rel="icon" href="media/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="media/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body data-theme="home">
 <a class="skip" href="#main">Skip to content</a>
@@ -23,26 +23,87 @@
 </header>
 <main id="main">
 
-<section class="hero">
-  <canvas id="flow" aria-hidden="true"></canvas>
-  <div class="wrap">
+<section class="hero" id="hero">
+  <div class="wrap hero-top">
     <div class="hero-text">
-      <span class="eyebrow">Aerospace engineer · IIT Kharagpur</span>
-      <h1>I study how heat <em>moves</em>,<br>and build things that fly.</h1>
+      <h1>I study how heat <em id="w-moves">moves</em>,<br>and build things that <span id="w-fly">fly</span>.</h1>
       <p class="lead">I research convective heat transfer, currently cooling for gas-turbine blades, using both experiments and CFD. Outside the lab I build rockets and model aircraft, play the keyboard, and write physics thought experiments.</p>
       <div class="btn-row">
-        <a class="btn btn-solid" href="research.html">See my research <span class="arrow">→</span></a>
-        <a class="btn btn-ghost" href="#rooms">Wander the other rooms</a>
+        <button class="btn btn-solid" id="strike">Strike the match</button>
+        <button class="btn btn-ghost btn-sound" id="sound" aria-pressed="true" aria-label="Machine sound"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h4l5 4v-13l-5 4z"/><path class="waves" d="M16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/><path class="mute" d="M17 9.5l5 5M22 9.5l-5 5"/></svg></button>
       </div>
-      <p class="note flow-hint">The lines behind this text are streamlines of flow around a cylinder. Move your cursor to steer the cylinder.</p>
     </div>
-    <figure class="photo portrait" data-label="Add your portrait at media/portrait.jpg">
+    <figure class="photo portrait" id="pic" data-label="Add your portrait at media/portrait.jpg">
       <img src="media/portrait.jpg" alt="Portrait of Daksh Gupta">
     </figure>
   </div>
+  <!-- The chain-reaction machine. main.js (HOME section) moves its parts. -->
+  <div class="strip" id="strip">
+<svg id="rig" viewBox="0 0 1280 320" role="img" aria-label="A chain-reaction machine: match, kettle, turbine wheel, apple tree, toy piano and rocket">
+  <g id="trail"></g>
+  <!-- string from the wheel to the tree -->
+  <path id="string" fill="none" stroke="#7a4b1e" stroke-width="2.5"/>
+  <!-- match and box -->
+  <g class="ink"><rect x="38" y="288" width="84" height="32" rx="3" fill="#b5652b"/><rect x="38" y="288" width="84" height="9" fill="#5a3a22"/></g>
+  <text x="80" y="313" class="tiny" text-anchor="middle">MATCHES</text>
+  <g id="match"><path d="M0 0L-34 -46" stroke="#2b2118" stroke-width="8" stroke-linecap="round"/><path d="M0 0L-34 -46" stroke="#e8c48c" stroke-width="4" stroke-linecap="round"/><circle r="6.5" fill="#c0392b" stroke="#2b2118" stroke-width="2.5"/><g id="mflame"></g></g>
+  <!-- candle, stand, kettle -->
+  <g class="ink">
+    <rect x="221" y="290" width="28" height="30" rx="3" fill="#fffaf2"/><path d="M235 290v-7" fill="none"/>
+    <g id="cflame"></g>
+    <path d="M178 320L192 252M292 320L278 252" fill="none" stroke-width="5"/><rect x="178" y="246" width="114" height="9" rx="4" fill="#5a3a22"/>
+    <g id="kettle">
+      <path d="M190 182C186 118 284 118 280 182" fill="none" stroke-width="9"/><path d="M190 182C186 118 284 118 280 182" fill="none" stroke="#e3cfae" stroke-width="4"/>
+      <path d="M274 226C300 226 304 206 314 184L332 190C322 222 306 246 272 246Z" class="kbody"/>
+      <path d="M190 246C172 214 182 180 210 176H260C288 180 298 214 280 246Z" class="kbody"/>
+      <path d="M198 196C194 206 193 216 196 228" fill="none" stroke="#fffaf2" stroke-width="5" opacity=".6"/>
+      <g id="lid"><path d="M206 177C210 162 260 162 264 177Z" fill="#e3cfae"/><circle cx="235" cy="160" r="6" fill="#b5652b"/></g>
+    </g>
+  </g>
+  <g id="steam"></g>
+  <!-- wheel -->
+  <g class="ink"><path d="M410 320L424 188L438 320Z" fill="#e3cfae"/><g id="wheel"><circle cx="0" cy="0" r="58" fill="transparent" stroke="none"/><g id="vanes"></g><circle r="13" fill="#b5652b"/><circle r="3.5" fill="#2b2118"/></g></g>
+  <!-- tree -->
+  <g class="ink">
+    <g id="tree">
+      <path d="M556 290C560 240 548 200 562 150L574 150C568 200 576 240 572 290Z" fill="#7a4b1e"/>
+      <path d="M564 208C580 190 596 182 612 178" fill="none" stroke-width="8"/><path d="M564 208C580 190 596 182 612 178" fill="none" stroke="#7a4b1e" stroke-width="4"/>
+      <path d="M508 152C486 128 506 94 534 98C542 66 592 62 602 92C636 88 654 124 630 144C642 172 606 186 588 170C570 186 540 186 532 168C522 172 512 164 508 152Z" fill="#6f8a4e"/>
+      <path d="M528 128c6-10 16-12 24-8M574 106c8-6 18-4 22 4M584 146c8 2 14-2 18-8" fill="none" stroke="#50683a" stroke-width="3"/>
+    </g>
+    <path d="M536 286H592L584 320H544Z" fill="#b5652b"/><rect x="531" y="280" width="66" height="11" rx="3" fill="#c97a3e"/>
+  </g>
+  <!-- piano -->
+  <g id="piano" class="ink"><path d="M626 320V262H1000V320Z" fill="#7d2f2a"/><g id="keys"></g><path d="M620 306H1006V320H620Z" fill="#97403a"/></g>
+  <g id="notes"></g>
+  <!-- launch box and cable -->
+  <path id="cable" d="M1084 312C1106 312 1100 326 1124 322S1150 312 1164 314" fill="none" stroke="#2b2118" stroke-width="3.5"/>
+  <g class="ink"><g id="plunger"><path d="M1055 292v-14" stroke-width="8" fill="none"/><path d="M1034 280C1034 262 1076 262 1076 280Z" fill="#c0392b"/></g><rect x="1024" y="286" width="62" height="34" rx="4" fill="#2f4858"/></g>
+  <text id="count" x="1055" y="311" text-anchor="middle"></text>
+  <!-- apple -->
+  <g id="apple" class="ink"><path d="M0 -9C-8 -16 -18 -10 -17 1C-16 12 -7 17 0 13C7 17 16 12 17 1C18 -10 8 -16 0 -9Z" fill="#c0392b"/><path d="M0 -9C0 -14 2 -18 5 -20" fill="none"/><path d="M2 -14C8 -22 16 -20 17 -17C12 -12 6 -12 2 -14Z" fill="#6f8a4e" stroke-width="2"/><path d="M-10 -5C-12 -1 -12 3 -10 6" fill="none" stroke="#fffaf2" stroke-width="2.5" opacity=".75"/></g>
+  <!-- rocket -->
+  <g class="ink"><path d="M1164 320L1172 306H1240L1248 320Z" fill="#2f4858"/></g>
+  <g id="smoke"></g>
+  <g id="rocket"><g class="ink">
+    <g id="chute"><path d="M-46 -150L0 -66L46 -150M-16 -154L0 -66L16 -154" fill="none" stroke-width="1.8"/><path d="M-50 -148C-50 -212 50 -212 50 -148Q33 -160 17 -150Q0 -162 -17 -150Q-33 -160 -50 -148Z" fill="#fffaf2"/><path d="M-17 -150C-18 -180 -8 -194 0 -196C8 -194 18 -180 17 -150Q0 -162 -17 -150Z" fill="#b5652b"/></g>
+    <g id="rflame"></g>
+    <path d="M-18 24L-34 52V62L-14 50ZM18 24L34 52V62L14 50Z" fill="#b5652b"/>
+    <path d="M0 -66C24 -36 24 18 15 52H-15C-24 18 -24 -36 0 -66Z" fill="#fffaf2"/>
+    <path d="M0 -66C10 -54 16 -42 18 -30H-18C-16 -42 -10 -54 0 -66Z" fill="#b5652b"/>
+    <circle cy="-8" r="8.5" fill="#7fb2c9"/><path d="M-10 52H10L13 60H-13Z" fill="#5a3a22"/></g></g>
+</svg>
+  </div>
+  <!-- The workbench: one drawer per page, under the parts that lead to it -->
+  <nav class="bench" aria-label="Rooms"><div class="drawers">
+    <a class="drawer drawer-research" id="d-research" href="research.html"><span class="drawer-title">Research</span><span class="drawer-note">Keeping hot turbine parts cool</span></a>
+    <a class="drawer drawer-blog" id="d-blog" href="blog.html"><span class="drawer-title">Thought experiments</span><span class="drawer-note">Physics you can picture</span></a>
+    <a class="drawer drawer-music" id="d-music" href="music.html"><span class="drawer-title">Music</span><span class="drawer-note">Me on the keyboard</span></a>
+    <a class="drawer drawer-hobbies" id="d-hobbies" href="hobbies.html"><span class="drawer-title">Rockets &amp; planes</span><span class="drawer-note">Built by hand</span></a>
+  </div></nav>
 </section>
 
-<section class="wrap" aria-label="Right now">
+<section class="wrap now" aria-label="Right now">
   <div class="grid g3">
     <article class="card now-card reveal">
       <span class="tag">Now</span>
@@ -80,35 +141,6 @@
   </div>
 </section>
 
-<section class="section wrap" id="rooms" style="padding-top:0">
-  <div class="section-head reveal">
-    <h2>Pick a door</h2>
-    <p class="note">Each room has its own colours. Hover a door to see a preview.</p>
-  </div>
-  <div class="grid doors">
-    <a class="door door-research reveal" href="research.html">
-      <svg class="door-anim" viewBox="0 0 54 54" aria-hidden="true"><rect x="22" y="4" width="10" height="38" rx="5" fill="none" stroke="#7a4b1e" stroke-width="2"/><circle cx="27" cy="44" r="7" fill="#c0392b"/><rect class="therm" x="25" y="30" width="4" height="12" rx="2" fill="#c0392b"/></svg>
-      <span class="door-tag">01 · Official</span>
-      <span class="door-title">Research →</span>
-    </a>
-    <a class="door door-hobbies reveal" data-delay="1" href="hobbies.html">
-      <svg class="door-anim" viewBox="0 0 54 54" aria-hidden="true" style="overflow:visible"><g class="rocket"><path d="M27 4 C 35 14, 36 26, 34 38 L 20 38 C 18 26, 19 14, 27 4 Z" fill="none" stroke="#5cc8ff" stroke-width="2"/><circle cx="27" cy="20" r="4" fill="none" stroke="#5cc8ff" stroke-width="2"/><path class="flame" d="M22 40 Q 27 54, 32 40 Z" fill="#ff6b1a"/></g></svg>
-      <span class="door-tag">02 · T-minus 10</span>
-      <span class="door-title">Rockets &amp; planes →</span>
-    </a>
-    <a class="door door-music reveal" data-delay="2" href="music.html">
-      <svg class="door-anim eq" viewBox="0 0 54 54" aria-hidden="true"><rect x="6" y="8" width="8" height="40" rx="3" fill="#b26bff"/><rect x="18" y="8" width="8" height="40" rx="3" fill="#3cf2c4"/><rect x="30" y="8" width="8" height="40" rx="3" fill="#ff5fa2"/><rect x="42" y="8" width="8" height="40" rx="3" fill="#b26bff"/></svg>
-      <span class="door-tag">03 · Play</span>
-      <span class="door-title">Music →</span>
-    </a>
-    <a class="door door-blog reveal" data-delay="3" href="blog.html">
-      <svg class="door-anim" viewBox="0 0 54 54" aria-hidden="true"><path class="scribble" d="M6 40 C 12 20, 18 46, 24 28 S 36 14, 40 30 S 48 36, 50 18" fill="none" stroke="#d9482b" stroke-width="2.5" stroke-linecap="round"/></svg>
-      <span class="door-tag">04 · Think</span>
-      <span class="door-title">Thought experiments →</span>
-    </a>
-  </div>
-</section>
-
 </main>
 <footer class="footer">
   <div class="wrap">
@@ -117,6 +149,6 @@
     <small>© <span data-year></span> Daksh Gupta · handmade with plain HTML, CSS and JS</small>
   </div>
 </footer>
-<script src="main.js?v=3"></script>
+<script src="main.js?v=5"></script>
 </body>
 </html>
