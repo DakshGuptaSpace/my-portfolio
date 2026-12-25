@@ -172,7 +172,7 @@ body[data-theme="home"] .footer,body[data-theme="research"] .footer{background:v
 .hero .lead{font-size:17px;line-height:1.6;max-width:660px}
 .portrait{flex:0 0 212px;aspect-ratio:4/5;border-radius:200px 200px 18px 18px;margin:0 60px 0 0}
 .hero .btn:hover{transform:none}
-#strike{min-width:176px;justify-content:center}
+#strike{min-width:182px;padding-left:16px;padding-right:16px;justify-content:center}
 .btn-sound{width:48px;padding:0;justify-content:center}
 .btn-sound .mute,.btn-sound[aria-pressed="false"] .waves{display:none}
 .btn-sound[aria-pressed="false"] .mute{display:inline}
@@ -180,9 +180,11 @@ body[data-theme="home"] .footer,body[data-theme="research"] .footer{background:v
 .strip{position:relative;margin-top:max(-112px,-8.75vw)}
 #rig{display:block;width:min(100%,1280px);margin:0 auto;overflow:visible;touch-action:manipulation}
 #rig .ink{stroke:#2b2118;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
-#rig .tiny{font:700 11px var(--sans);fill:#fffaf2;letter-spacing:.05em}
+#label,#count{stroke:none}
+#label{font:700 12.5px var(--sans);fill:#2b2118}
+.modes text{font:italic 400 19px var(--display);fill:#7a4b1e}
 #count{font:600 22px var(--display);fill:#ffd9a0}
-#match,#kettle,#wheel,#rocket,#keys rect{cursor:pointer}
+#lamp,#crate,#lid,#rocket,#keys rect{cursor:pointer}
 /* the workbench and its drawers; columns line up with the machine above */
 .bench{position:relative;z-index:1;background:#dcb987;border-top:3px solid #2b2118;border-bottom:3px solid #2b2118}
 .drawers{display:grid;grid-template-columns:416fr 228fr 288fr 264fr;gap:12px;width:min(100%,1280px);margin:0 auto;padding:14px 24px 18px}
@@ -203,6 +205,7 @@ body[data-theme="home"] .footer,body[data-theme="research"] .footer{background:v
 .drawer-hobbies .drawer-title{font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;font-size:26px;line-height:.95}
 .drawer-hobbies::after{background:#ff6b1a}
 .now{padding-top:clamp(36px,5vw,60px)}
+@media (max-width:1100px){.strip{margin-top:-4vw}}
 @media (max-width:860px){
   .hero-top{flex-direction:column;gap:24px}
   .hero h1{font-size:min(7.2vw,44px)}
