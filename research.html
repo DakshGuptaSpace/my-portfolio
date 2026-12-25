@@ -9,7 +9,7 @@
 <meta property="og:description" content="Research by Daksh Gupta on convective heat transfer: sweeping-jet impingement and film cooling of turbine vanes, turbulence and thermal design.">
 <link rel="icon" href="media/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="media/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body data-theme="research">
 <a class="skip" href="#main">Skip to content</a>
@@ -48,6 +48,31 @@
       <h3>Where I'm heading</h3>
       <p>Electronics cooling and multiphase heat transfer, with experiments and simulation side by side.</p>
     </article>
+  </div>
+</section>
+
+<section class="blade-lab" id="blade-lab" aria-labelledby="blade-title">
+  <canvas aria-hidden="true"></canvas>
+  <div class="wrap">
+    <div class="blade-copy">
+      <h2 id="blade-title">Can you save this blade?</h2>
+      <p class="lead">This is a slice through a turbine blade sitting in 1,500 °C gas. The metal starts losing its strength at around 1,000 °C, so it needs help.</p>
+      <ul class="blade-how">
+        <li><b>Sweep</b> the jet of cooling air over the metal with your cursor or finger.</li>
+        <li><b>Click or tap</b> to drill a cooling hole. Do it again on a hole to plug it.</li>
+        <li><b>Drill near the edge</b> and the air spills out as a film that shields the surface downstream.</li>
+      </ul>
+      <div class="blade-gauge">
+        <strong data-blade="temp">1,300 °C</strong>
+        <span data-blade="verdict" role="status">Hottest spot. The metal is softening.</span>
+      </div>
+      <div class="blade-controls">
+        <span><b data-blade="count">0</b> of 8 holes drilled</span>
+        <button class="btn btn-ghost" type="button" data-blade="reset">Start over</button>
+      </div>
+    </div>
+    <div class="blade-slot" tabindex="0" role="application" aria-label="Turbine blade. Move the cooling jet with the arrow keys and press Enter to drill or plug a hole."></div>
+    <p class="blade-note">Every hole uses air the engine would rather turn into thrust, so fewer is better. Left alone, the jet sweeps by itself, like the oscillators I study. Heat conduction in the metal is computed live; the gas flow is idealised and the temperatures are illustrative. In a real vane the jets strike from inside.</p>
   </div>
 </section>
 
@@ -119,6 +144,6 @@
     <small>© <span data-year></span> Daksh Gupta · handmade with plain HTML, CSS and JS</small>
   </div>
 </footer>
-<script src="main.js?v=3"></script>
+<script src="main.js?v=4"></script>
 </body>
 </html>
