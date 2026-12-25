@@ -139,82 +139,338 @@ function initFilters(root, itemSel) {
   });
 }
 
-/* ---------- HOME: potential flow streamlines around the cursor ---------- */
+/* ---------- HOME: the chain-reaction machine ---------- */
+const TAU = Math.PI * 2;
+const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
+const mix = (a, b, t) => a + (b - a) * t;
+const ease = (t) => { t = clamp(t); return t * t * (3 - 2 * t); };
+const span = (t, a, b) => clamp((t - a) / (b - a)); // 0 before a, 1 after b
+
+/* machine sounds, made in the browser */
+const audio = {
+  on: true, ctx: null,
+  // browsers only allow sound after a click, so this is called from click handlers
+  wake() { if (!this.on) return; try { this.ctx ||= new (window.AudioContext || window.webkitAudioContext)(); this.ctx.resume(); } catch {} },
+  get ready() { return this.on && this.ctx?.state === "running"; },
+  tone(freq, { dur = 0.9, vol = 0.16, type = "triangle" } = {}) {
+    if (!this.ready) return;
+    const c = this.ctx, t = c.currentTime, g = c.createGain();
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+    g.connect(c.destination);
+    for (const [m, v] of [[1, 1], [2, 0.3]]) { const o = c.createOscillator(), q = c.createGain(); o.type = m === 1 ? type : "sine"; o.frequency.value = freq * m; q.gain.value = v; o.connect(q); q.connect(g); o.start(t); o.stop(t + dur); }
+  },
+  // a small synthetic meow: the pitch rises, then falls away
+  meow() {
+    if (!this.ready) return;
+    const c = this.ctx, t = c.currentTime, o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
+    o.type = "sawtooth"; o.frequency.setValueAtTime(520, t); o.frequency.linearRampToValueAtTime(840, t + 0.14); o.frequency.exponentialRampToValueAtTime(430, t + 0.55);
+    f.type = "bandpass"; f.Q.value = 3; f.frequency.setValueAtTime(900, t); f.frequency.linearRampToValueAtTime(1900, t + 0.18); f.frequency.linearRampToValueAtTime(800, t + 0.55);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.16, t + 0.06); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.6);
+    o.connect(f); f.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.62);
+  },
+  // filtered noise, for the rocket
+  hiss(freq, dur, vol, q = 0.8) {
+    if (!this.ready) return;
+    const c = this.ctx, t = c.currentTime, n = c.sampleRate * dur | 0, b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = b; f.type = "bandpass"; f.frequency.value = freq; f.Q.value = q;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + dur * 0.15); g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+    s.connect(f); f.connect(g); g.connect(c.destination); s.start(t);
+  },
+};
+
 function initHome() {
-  const canvas = $("#flow");
-  if (!canvas) return;
-  const ctx = canvas.getContext("2d");
-  const hero = canvas.parentElement;
-  let W = 0, H = 0, dpr = 1;
-  const N = window.innerWidth < 700 ? 60 : 120, TRAIL = 46;
-  let parts = [];
-  const target = { x: 0, y: 0, active: false };
-  const cyl = { x: 0, y: 0, a: 70 };
+  if (!$("#rig")) return;
+  const NS = "http://www.w3.org/2000/svg";
+  const add = (parent, tag, at) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); parent.append(e); return e; };
+  const el = {};
+  for (const id of ["beam", "beam1", "beam2", "arm1", "arm1b", "arm2", "arm2b", "elbow", "lamp", "bulb", "rodheat", "haze", "rope", "balloon", "warmth", "swirl", "keys", "notes", "plunger", "count", "cable", "cat", "brolly", "tail", "tailb", "legs", "body", "head", "eyes", "crate", "label", "peek", "lid", "rocket", "rflame", "chute", "pilot", "peyes", "smoke", "trail", "strike", "sound", "strip", "rig", "pic", "hero", "d-research", "d-blog", "d-music", "d-hobbies"]) el[id] = $("#" + id);
+  const put = (id, x, y, r = 0, sx = 1, sy = sx) => el[id].setAttribute("transform", `translate(${x} ${y}) rotate(${r}) scale(${sx} ${sy})`);
+  const show = (id, on) => { el[id].style.display = on ? "" : "none"; };
+  const wMoves = $("#w-moves"), wFly = $("#w-fly");
 
-  function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
-    W = hero.clientWidth; H = hero.clientHeight;
-    canvas.width = W * dpr; canvas.height = H * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    cyl.a = Math.max(45, Math.min(90, W / 16));
+  /* ---------- drawing the repeated bits ---------- */
+  add(el.rflame, "path", { d: "M0 0C-13 -8 -9 -22 0 -38C9 -22 13 -8 0 0Z", fill: "#e8641b", stroke: "none" });
+  add(el.rflame, "path", { d: "M0 -1C-6 -6 -5 -13 0 -21C5 -13 6 -6 0 -1Z", fill: "#ffd070", stroke: "none" });
+  // heat colours for the copper rod, sampled at nine points along it
+  const stops = Array.from({ length: 9 }, (_, i) => add(el.rodheat, "stop", { offset: i / 8, "stop-color": "#b5652b" }));
+  // warm air turning over inside the balloon: up the middle, down the sides
+  const swirl = Array.from({ length: 14 }, (_, i) => ({ side: i % 2 ? 1 : -1, at: i / 14, e: add(el.swirl, "circle", { r: 3.6, fill: "#fffaf2" }) }));
+  const haze = [-16, 0, 16].map((x) => ({ x, e: add(el.haze, "path", { fill: "none", stroke: "#e8641b", "stroke-width": 3, "stroke-linecap": "round" }) }));
+  // cat legs: far pair first, so the near pair overlaps them
+  const legs = [[-20, "#b96a22"], [16, "#b96a22"], [-26, "#e08a34"], [22, "#e08a34"]].map(([x, fill]) => { const g = add(el.legs, "g", {}); add(g, "path", { d: "M-5 -6V15C-5 20 8 20 8 15H5V-6Z", fill }); add(g, "path", { d: "M-4 14.500C-4 18.500 7 18.500 7 14.500Z", fill: "#fff3df", stroke: "none" }); return { x, g }; });
+  const makeEyes = (parent, r) => [-7.5, 7.5].map((x) => { const g = add(parent, "g", { transform: `translate(${x} -3)` }); add(g, "ellipse", { rx: r, ry: r * 1.1, fill: "#fffaf2", stroke: "none" }); return { g, x, p: add(g, "ellipse", { rx: r * 0.55, ry: r * 0.8, fill: "#2b2118", stroke: "none" }) }; });
+  const catEyes = makeEyes(el.eyes, 4.6), pilotEyes = makeEyes(el.peyes, 5);
+  // two eyes watching from the gap under the lid
+  const peepers = [-11, 11].map((x) => { const g = add(el.peek, "g", { transform: `translate(${535 + x} 254)` }); add(g, "ellipse", { rx: 6.5, ry: 5.5, fill: "#ffd35c", stroke: "none" }); return { g, x, p: add(g, "ellipse", { rx: 2, ry: 4.6, fill: "#2b2118", stroke: "none" }) }; });
+  function look(eyes, dx, dy, open, base) { for (const e of eyes) { e.p.setAttribute("cx", dx); e.p.setAttribute("cy", dy); e.g.setAttribute("transform", base(e.x) + ` scale(1 ${Math.max(0.08, open)})`); } }
+
+  // fifteen white keys, C4 to C6
+  const KEY = 24, KX = 633, KY = 262, WHITE = [0, 2, 4, 5, 7, 9, 11];
+  const semis = (i) => WHITE[i % 7] + 12 * (i / 7 | 0), hz = (s) => 261.63 * 2 ** (s / 12);
+  const keys = [];
+  for (let i = 0; i < 15; i++) keys.push({ x: KX + i * KEY + KEY / 2, note: semis(i), press: 0, e: add(el.keys, "rect", { x: KX + i * KEY, y: KY, width: KEY, height: 46, rx: 2, fill: "#fffaf2" }) });
+  for (let i = 0; i < 14; i++) if (![2, 6].includes(i % 7)) keys.push({ x: KX + (i + 1) * KEY, note: semis(i) + 1, press: 0, black: true, e: add(el.keys, "rect", { x: KX + (i + 1) * KEY - 7, y: KY, width: 14, height: 27, rx: 2, fill: "#2b2118" }) });
+  const strikeKey = (k) => { k.press = 1; audio.tone(hz(k.note)); puffNote(k.x); };
+  // the cat only treads on C D E G A, so whatever it plays sounds like a tune
+  const TUNE = [0, 1, 2, 4, 5, 7, 8, 9, 11, 12, 14];
+  const keyUnder = (x) => keys[TUNE.reduce((a, b) => (Math.abs(keys[b].x - x) < Math.abs(keys[a].x - x) ? b : a))];
+
+  /* ---------- the timetable, in seconds ---------- */
+  const LIGHT = 1.2, ROD = 1.9, WARM = 2.9, LIFT = 3.9, OPEN = 4.5, PEEK = 4.9, HOP = 6.2, LAND = 6.8;
+  const STEP = 0.23, WALK1 = LAND + 0.1, STOP = WALK1 + 8 * STEP, WALK2 = STOP + 1.75, EDGE = WALK2 + 8 * STEP, PRESS = EDGE + 0.8;
+  const BOARD = PRESS + 0.75, SEATED = BOARD + 0.55, GO = PRESS + 1.9, AWAY = GO + 0.7, FLY = 3.6, CHUTE = AWAY + FLY + 0.2, HOME = CHUTE + 3.2;
+  const X0 = 662, X1 = 800, X2 = 958, FRONT = 24, BACK = -24;
+  const treads = []; // when each paw comes down, and on which key
+  for (let i = 0; i < 8; i++) { const paw = i % 2 ? BACK : FRONT; treads.push([WALK1 + i * STEP, mix(X0, X1, i / 8) + paw]); treads.push([WALK2 + i * STEP, mix(X1, X2, i / 8) + paw]); }
+  const taps = [0.75, 1.0, 1.25].map((s) => STOP + s);
+
+  const PAD = { x: 1206, y: 233 }, SIZE = 1.2;
+  let t = -1, clock = 0, wait = 0, played = false, hop = 0, hopV = 0, nudge = 0, startle = 0, eject = null, done = new Set(), bits = [], follow = null;
+  let mouse = null; // cursor in drawing units, for things that look at it
+  let gaze = 60;
+
+  /* ---------- small particles: smoke, sparks, notes ---------- */
+  function bit(layer, tag, at, p) { const e = add(el[layer], tag, at); bits.push({ e, age: 0, vx: 0, vy: 0, grow: 0, s: 1, ...p }); return e; }
+  const smokePuff = (x, y, vx, vy, layer = "smoke", life = 1.5, s = 1) => bit(layer, "circle", { r: 13, ...(layer === "trail" ? { fill: Math.random() < 0.5 ? "#e8d6b6" : "#e0caa4" } : { fill: Math.random() < 0.3 ? "#e9d7b8" : "#fffaf2", stroke: "#d3bf9d", "stroke-width": 2 }) }, { x, y, vx, vy, grow: 0.9, life, s });
+  const puffNote = (x) => bit("notes", "path", { d: "M-2 6A6 4.6 0 1 1 4 2V-20L16 -24V-17L4 -13", fill: ["#b5652b", "#2f4858", "#c0392b"][Math.random() * 3 | 0] }, { x, y: 178, vx: (Math.random() - 0.5) * 40, vy: -70, life: 1.5, wob: Math.random() * TAU });
+  const once = (name, at, fn) => { if (t >= at && !done.has(name)) { done.add(name); fn(); } };
+
+  /* ---------- rocket flight: up beside the portrait, over it, away behind the headline ---------- */
+  let sky = -300, route = [];
+  function measure() {
+    // the sky is however much page there is above the machine, in drawing units
+    sky = innerWidth < 861 ? -330 : -el.strip.offsetTop / (el.rig.clientWidth / 1280);
+    route = [[PAD.x, PAD.y], [1206, 60], [1206, sky + 130], [1080, sky + 15], [860, sky + 45], [560, sky + 70], [240, sky + 180], [-180, sky + 90]];
   }
-  function spawn(p, anywhere) {
-    p.x = anywhere ? Math.random() * W : -20 - Math.random() * 60;
-    p.y = Math.random() * H;
-    p.trail = [];
-    p.speed = 0.7 + Math.random() * 0.6;
-    return p;
+  measure(); addEventListener("resize", measure);
+  function flight(u) {
+    const n = route.length - 1, f = clamp(u) * n, i = Math.min(n - 1, f | 0), k = f - i;
+    const g = (j) => route[clamp(j, 0, n)];
+    const c = (a) => { const [p0, p1, p2, p3] = [g(i - 1)[a], g(i)[a], g(i + 1)[a], g(i + 2)[a]]; return 0.5 * (2 * p1 + (p2 - p0) * k + (2 * p0 - 5 * p1 + 4 * p2 - p3) * k * k + (3 * p1 - p0 - 3 * p2 + p3) * k ** 3); };
+    return [c(0), c(1)];
   }
-  // uniform flow U past a cylinder of radius a (classic potential flow)
-  function vel(x, y) {
-    const dx = x - cyl.x, dy = y - cyl.y;
-    const r2 = dx * dx + dy * dy, a2 = cyl.a * cyl.a;
-    if (r2 < a2 * 0.98) return [0, 0, true];
-    const r4 = r2 * r2;
-    return [1 - a2 * (dx * dx - dy * dy) / r4, -2 * a2 * dx * dy / r4, false];
+
+  /* ---------- starting it, and playing with the parts ---------- */
+  function start(byHand) {
+    if (t >= 0) return;
+    if (byHand) audio.wake();
+    t = 0; played = true; eject = null; done.clear(); measure();
+    el.strike.textContent = "Running…"; el.strike.setAttribute("aria-disabled", "true");
+    if (byHand && innerWidth < 861) el.strip.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
   }
-  resize();
-  parts = Array.from({ length: N }, () => spawn({}, true));
-  window.addEventListener("resize", resize);
-  hero.addEventListener("pointermove", (e) => {
-    const r = hero.getBoundingClientRect();
-    target.x = e.clientX - r.left; target.y = e.clientY - r.top; target.active = true;
-  });
-  hero.addEventListener("pointerleave", () => (target.active = false));
+  el.strike.addEventListener("click", () => start(true));
+  el.lamp.addEventListener("pointerdown", () => start(true));
+  el.sound.addEventListener("click", () => { audio.on = !audio.on; audio.wake(); el.sound.setAttribute("aria-pressed", audio.on); });
+  el.keys.addEventListener("pointerdown", (e) => { const k = keys.find((q) => q.e === e.target); if (k) { audio.wake(); strikeKey(k); } });
+  el.balloon.addEventListener("pointerenter", () => { nudge = 1; });
+  for (const id of ["crate", "lid"]) el[id].addEventListener("pointerdown", () => { if (t < 0 || t < LIFT) { audio.wake(); startle = 1; audio.meow(); } });
+  el.rocket.addEventListener("pointerdown", () => { if ((t < 0 || t < BOARD) && hop === 0) { audio.wake(); hopV = 230; audio.hiss(320, 0.5, 0.2); } });
+  el.hero.addEventListener("pointermove", (e) => { const r = el.rig.getBoundingClientRect(), k = 1280 / r.width; mouse = { x: (e.clientX - r.left) * k, y: (e.clientY - r.top) * k }; });
+  el.hero.addEventListener("pointerleave", () => { mouse = null; });
+  // on a phone the view follows the action until the visitor swipes
+  el.strip.addEventListener("pointerdown", () => { follow = null; });
 
-  let t = 0, running = true;
-  new IntersectionObserver(([en]) => { running = en.isIntersecting; if (running) requestAnimationFrame(frame); }).observe(hero);
+  /* ---------- the cat ---------- */
+  // pose: x, y of the feet; walk = stride phase or null; paw = 0..1 raised front paw; air = 0..1 stretched in a leap
+  function drawCat(c) {
+    show("cat", c.on); if (!c.on) return;
+    const bob = c.walk === null ? 1.2 * Math.sin(clock * 3) * (1 - c.air) : 2 * Math.abs(Math.sin(c.walk));
+    el.cat.setAttribute("transform", `translate(${c.x} ${c.y}) rotate(${c.tilt}) scale(${c.dir * c.s} ${c.s})`);
+    legs.forEach((l, i) => {
+      const front = l.x > 0;
+      let r = c.walk === null ? 0 : 26 * Math.sin(c.walk + (i === 0 || i === 3 ? 0 : Math.PI)), y = -20 + (c.walk === null ? 0 : -3.5 * Math.max(0, Math.cos(c.walk + (i === 0 || i === 3 ? 0 : Math.PI))));
+      r = mix(r, front ? -58 : 52, c.air);
+      if (c.hang) r = front ? -150 : 12 + 10 * Math.sin(clock * 4 + i);
+      if (i === 3 && c.paw) { r = mix(r, -62, c.paw); y -= 3 * c.paw; }
+      l.g.setAttribute("transform", `translate(${l.x} ${y}) rotate(${r})`);
+    });
+    el.body.setAttribute("transform", `translate(0 ${-bob * 0.6})`);
+    put("head", 33 + 3 * c.air, -56 - bob + c.nod, c.turn);
+    show("tail", !c.tucked); show("tailb", !c.tucked);
+    const w = Math.sin(clock * 5) * 8, up = c.hang ? 18 : 0;
+    const d = `M-30 -36C-48 -34 ${-56 + w * 0.4} ${-52 + up} ${-50 + w} ${-74 + up * 2}`;
+    el.tail.setAttribute("d", d); el.tailb.setAttribute("d", d);
+    const blink = Math.sin(clock * 1.7) > 0.985 || c.shut ? 0.08 : 1;
+    look(catEyes, c.gx * c.dir, c.gy, blink, (x) => `translate(${x} -3)`);
+    show("brolly", c.hang);
+  }
+  const arc = (x0, y0, x1, y1, h, u) => [mix(x0, x1, u), mix(y0, y1, u) - 4 * h * u * (1 - u)];
 
-  function frame() {
-    if (!running) return;
-    t += 0.004;
-    // cylinder drifts on a slow figure-eight when the cursor is away
-    const idleX = W * (0.62 + 0.18 * Math.sin(t * 1.3)), idleY = H * (0.5 + 0.22 * Math.sin(t * 2.1));
-    const tx = target.active ? target.x : idleX, ty = target.active ? target.y : idleY;
-    cyl.x += (tx - cyl.x) * 0.06; cyl.y += (ty - cyl.y) * 0.06;
+  function frame(dt) {
+    clock += dt;
+    if (t >= 0) t += dt;
+    else if (!played && !reduceMotion) { wait += dt; if (wait > 6) start(false); }
+    const run = t >= 0, on = (a, b) => (run ? span(t, a, b) : 0);
+    const catHome = eject ? eject.t + 3.1 : 1e6, IN = catHome + 0.75, SHUT = IN + 0.9;
 
-    ctx.clearRect(0, 0, W, H);
-    for (const p of parts) {
-      const [u, v, inside] = vel(p.x, p.y);
-      const s = 2.4 * p.speed;
-      p.x += u * s; p.y += v * s;
-      p.trail.push([p.x, p.y, Math.hypot(u, v)]);
-      if (p.trail.length > TRAIL) p.trail.shift();
-      if (inside || p.x > W + 30 || p.y < -30 || p.y > H + 30) spawn(p, false);
-      if (p.trail.length < 2) continue;
-      for (let i = 1; i < p.trail.length; i++) {
-        const [x0, y0] = p.trail[i - 1], [x1, y1, sp] = p.trail[i];
-        // faster flow = warmer colour (copper), slower = pale sand
-        const warm = Math.min(1, Math.max(0, (sp - 0.6) / 1.2));
-        const r = 217 - 36 * warm, g = 167 - 66 * warm, b = 119 - 76 * warm;
-        ctx.strokeStyle = `rgba(${r | 0},${g | 0},${b | 0},${(i / p.trail.length) * 0.7})`;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+    /* 1. radiation: the lamp wakes, glances at the visitor, then turns to the lens */
+    const up = ease(on(0.05, 0.7)) * (1 - ease(on(SHUT, SHUT + 0.8))), lit = on(LIGHT, LIGHT + 0.12) * (1 - on(IN + 0.1, IN + 0.25));
+    const ex = mix(44, 52, up), ey = mix(262, 238, up), hx = mix(98, 106, up), hy = mix(236, 192, up) + (run ? 0 : 1.5 * Math.sin(clock * 1.6));
+    let aim = 66;
+    if (!run && mouse) aim = clamp(Math.atan2(mouse.y - hy, mouse.x - hx) * 57.3, -50, 80);
+    if (run) aim = t < 0.95 ? -28 : t < SHUT ? 24 : 66;
+    gaze += (aim - gaze) * Math.min(1, dt * (run ? 11 : 5));
+    const line = (a, b, c, d) => `M${a} ${b}L${c} ${d}`;
+    for (const s of ["", "b"]) { el["arm1" + s].setAttribute("d", line(78, 306, ex, ey)); el["arm2" + s].setAttribute("d", line(ex, ey, hx, hy)); }
+    put("elbow", ex, ey); put("lamp", hx, hy, gaze);
+    el.bulb.setAttribute("fill", lit > 0.5 ? "#ffd35c" : "#e9dcc3");
+    show("beam", lit > 0.02);
+    if (lit > 0.02) {
+      const a = gaze / 57.3, c = Math.cos(a), s = Math.sin(a), px = (u, v) => `${hx + u * c - v * s} ${hy + u * s + v * c}`;
+      el.beam1.setAttribute("d", `M${px(34, -24)}L205 201L205 271L${px(34, 24)}Z`); el.beam2.setAttribute("d", "M205 201L263 259V271L205 271Z");
+      el.beam.setAttribute("opacity", lit * (0.9 + 0.1 * Math.sin(clock * 17)));
+    }
+    once("click", LIGHT, () => audio.tone(900, { dur: 0.06, vol: 0.12, type: "square" }));
+
+    /* 2. conduction: the heat front creeps along the copper */
+    const cool = 1 - ease(on(IN, SHUT + 1)), front = on(ROD - 0.4, WARM + 0.5) * 1.5;
+    stops.forEach((s, i) => {
+      const h = run ? ease(clamp((front - i / 8) * 2.4)) * (1 - 0.35 * i / 8) * cool : 0;
+      const [a, b, k] = h < 0.55 ? [[181, 101, 43], [222, 62, 24], h / 0.55] : [[222, 62, 24], [255, 205, 84], (h - 0.55) / 0.45];
+      s.setAttribute("stop-color", `rgb(${[0, 1, 2].map((q) => mix(a[q], b[q], k) | 0)})`);
+    });
+    const plate = on(WARM, WARM + 0.6) * cool;
+    haze.forEach((h, i) => { const o = 3 * Math.sin(clock * 7 + i * 2); h.e.setAttribute("d", `M${394 + h.x} 254q${o} -5 0 -10t0 -10`); h.e.setAttribute("opacity", 0.8 * plate); });
+
+    /* 3. convection: warm air fills the balloon, it rises, and the rope lifts the lid */
+    nudge = Math.max(0, nudge - dt);
+    const full = ease(on(WARM + 0.1, LIFT)) * (1 - ease(on(IN + 0.3, SHUT))), rise = ease(on(LIFT, LIFT + 1.1)) * (1 - ease(on(IN + 0.1, SHUT)));
+    const lift = 82 * rise, by = 200 - lift + (rise > 0.5 ? 2.5 * Math.sin(clock * 2) : 0) - 5 * Math.sin(nudge * Math.PI);
+    const bx = 394 + 4 * nudge * Math.sin(clock * 14), sw = mix(0.86, 1.04, full), sh = mix(0.8, 1.02, full);
+    el.balloon.setAttribute("transform", `translate(${bx} ${by + 53 * (1 - sh)}) scale(${sw} ${sh})`);
+    el.warmth.setAttribute("opacity", 0.26 * full);
+    for (const s of swirl) {
+      s.at = (s.at + dt * 0.42 * (0.2 + full)) % 1;
+      const a = s.at * TAU; // an oval on each side: up near the middle, down near the skin
+      s.e.setAttribute("cx", s.side * (19 - 13 * Math.cos(a))); s.e.setAttribute("cy", -8 - 34 * Math.sin(a)); s.e.setAttribute("opacity", 0.95 * full);
+    }
+    const lidY = -lift - (startle > 0 ? 5 * Math.abs(Math.sin(clock * 30)) * startle : 0);
+    put("lid", 0, lidY, startle > 0 ? 2 * Math.sin(clock * 37) * startle : 0);
+    el.rope.setAttribute("d", `M${bx + 12} ${by + 53}L439 303A9 9 0 0 0 455 306L526 98A10 10 0 0 1 535 84V${226 + lidY}`);
+    once("lift", LIFT, () => audio.tone(180, { dur: 1.1, vol: 0.12, type: "sine" }));
+    const warm = on(ROD, LIFT) * cool;
+    wMoves.style.transform = warm > 0.02 ? `translateY(${-5 * warm * (0.5 + 0.5 * Math.sin(clock * 6))}px) rotate(${2 * warm * Math.sin(clock * 5)}deg)` : "";
+
+    /* 4. the thought experiment: until the lid opens, is there a cat? */
+    startle = Math.max(0, startle - dt * 1.4);
+    const open = run && t > PEEK - 0.1 && t < IN + 0.3;
+    el.label.textContent = open ? "CAT: YES" : "CAT: ?";
+    el.crate.setAttribute("transform", startle ? `translate(${2 * startle * Math.sin(clock * 50)} 0)` : "");
+    show("peek", !run || t < LIFT + 0.1 || t > SHUT + 0.2);
+    const gx = mouse ? clamp((mouse.x - 535) / 90, -3.2, 3.2) : 3 * Math.sin(clock * 0.9), gy = mouse ? clamp((mouse.y - 254) / 120, -1.5, 1.5) : 0;
+    look(peepers, gx, gy, startle > 0 ? 1.25 : Math.sin(clock * 1.3) > 0.97 ? 0.08 : 0.85, (x) => `translate(${535 + x} 254)`);
+
+    const c = { on: false, x: 535, y: 340, dir: 1, s: 1, tilt: 0, walk: null, paw: 0, air: 0, nod: 0, turn: 0, gx: 1.2, gy: 0, hang: false, shut: false, tucked: false };
+    if (run && t > PEEK - 0.2 && t < SEATED) {
+      c.on = true;
+      if (t < HOP) { // pops up, looks left, looks right
+        const u = ease(on(PEEK - 0.1, PEEK + 0.25)); c.tucked = true; c.x = 512; c.y = mix(344, 300, u);
+        c.gx = t < PEEK + 0.55 ? -2 : t < PEEK + 0.95 ? 2 : 0; c.turn = c.gx * 3; c.nod = 5 * on(HOP - 0.2, HOP);
+      } else if (t < LAND) { const u = on(HOP, LAND); [c.x, c.y] = arc(512, 300, X0, KY, 44, u); c.air = Math.sin(Math.PI * u); c.tilt = mix(-16, 14, u); }
+      else if (t < STOP) { const u = clamp((t - WALK1) / (8 * STEP)); c.x = mix(X0, X1, u); c.y = KY + 3; c.walk = ((t - WALK1) / STEP) * Math.PI; }
+      else if (t < WALK2) { // stops, looks straight at the visitor, and taps one key on purpose
+        c.x = X1; c.y = KY + 3; c.gx = 0; c.turn = 5 * Math.sin((t - STOP) * 2); c.shut = t > STOP + 0.42 && t < STOP + 0.54;
+        c.paw = on(STOP + 0.5, STOP + 0.65) * (1 - on(WALK2 - 0.25, WALK2)); for (const a of taps) c.paw *= 1 - 0.75 * Math.max(0, 1 - Math.abs(t - a) / 0.08);
+      } else if (t < EDGE) { const u = (t - WALK2) / (8 * STEP); c.x = mix(X1, X2, u); c.y = KY + 3; c.walk = ((t - WALK2) / STEP) * Math.PI; }
+      else if (t < PRESS) { const u = on(EDGE + 0.28, PRESS); [c.x, c.y] = arc(X2, KY + 3, 1055, 266, 58, u); c.air = Math.sin(Math.PI * u); c.nod = u ? 0 : 5; c.tilt = u ? mix(-20, 18, u) : 0; c.gx = 2; }
+      else if (t < BOARD) { c.x = 1055; c.y = 273; c.gx = 2.4; c.nod = 5 * on(BOARD - 0.2, BOARD); }
+      else { const u = on(BOARD, SEATED); [c.x, c.y] = arc(1055, 273, 1200, 262, 74, u); c.air = Math.sin(Math.PI * u); c.s = mix(1, 0.5, ease(clamp(u * 1.6 - 0.6))); c.tilt = mix(-34, 10, u); }
+    } else if (run && eject && t < IN) { // steps out over the headline and floats home under an umbrella
+      c.on = true;
+      if (t < catHome) { const u = span(t, eject.t, catHome); c.x = mix(eject.x, 664, ease(u * 1.2)) + 16 * Math.sin(u * 11) * (1 - u); c.y = mix(eject.y + 40, KY + 3, 1 - (1 - u) ** 1.2); c.tilt = 8 * Math.cos(u * 11) * (1 - u); c.hang = true; c.dir = -1; c.gx = 0; c.gy = 1.5; c.s = mix(0.55, 1, clamp(u * 5)); }
+      else { const u = span(t, catHome + 0.15, IN); [c.x, c.y] = arc(664, KY + 3, 540, 344, 40, u); c.dir = -1; c.air = Math.sin(Math.PI * u) * 0.8; c.tilt = -14 * u; }
+    }
+    drawCat(c);
+    once("meow", PEEK + 0.25, () => audio.meow());
+    once("landed", LAND, () => strikeKey(keyUnder(X0)));
+    treads.forEach(([at, x], i) => once("s" + i, at, () => strikeKey(keyUnder(x))));
+    taps.forEach((at, i) => once("tap" + i, at, () => strikeKey(keys[9])));
+    for (const k of keys) { k.press = Math.max(0, k.press - dt * 4.5); k.e.setAttribute("transform", `translate(0 ${7 * k.press})`); if (!k.black) k.e.setAttribute("fill", k.press > 0.05 ? "#ffd9a0" : "#fffaf2"); }
+
+    /* 5. button, countdown, spark along the cable */
+    once("press", PRESS, () => audio.tone(160, { dur: 0.25, vol: 0.25, type: "square" }));
+    put("plunger", 0, 8 * on(PRESS, PRESS + 0.06) * (1 - on(BOARD + 0.05, BOARD + 0.2)));
+    const n = 3 - ((t - PRESS - 0.1) / 0.55 | 0), counting = t > PRESS + 0.1 && t < GO - 0.1;
+    el.count.textContent = counting && n > 0 ? n : t >= GO - 0.1 && t < HOME ? "Go" : "";
+    for (const q of [3, 2, 1]) once("c" + q, PRESS + 0.1 + (3 - q) * 0.55, () => audio.tone(660, { dur: 0.18, vol: 0.12 }));
+    if (t > PRESS + 0.2 && t < GO && Math.random() < dt * 60) { const q = el.cable.getPointAtLength(el.cable.getTotalLength() * span(t, PRESS + 0.2, GO)); bit("smoke", "circle", { r: 4, fill: Math.random() < 0.5 ? "#e8641b" : "#ffc04d" }, { x: q.x, y: q.y, vx: (Math.random() - 0.5) * 120, vy: -90 * Math.random() - 20, ay: 300, life: 0.35 }); }
+
+    /* 6. rocket, with the cat at the window */
+    once("go", GO, () => audio.hiss(240, 3.2, 0.5, 0.5));
+    hopV -= 620 * dt; hop += hopV * dt; if (hop <= 0) { hop = 0; hopV = 0; }
+    let rx = PAD.x, ry = PAD.y - hop, rr = 0, burn = hop > 0 && hopV > 0 ? 0.8 : 0, opened = 0;
+    if (run && t >= SEATED && t < GO) rr = 3 * Math.sin((t - SEATED) * 26) * Math.exp(-(t - SEATED) * 5);
+    if (t >= GO && t < AWAY) { burn = span(t, GO, GO + 0.2); rx += 1.6 * Math.sin(clock * 70); if (Math.random() < dt * 70) smokePuff(PAD.x + (Math.random() - 0.5) * 30, 308, (Math.random() - 0.5) * 230, -14 * Math.random()); }
+    else if (t >= AWAY && t < CHUTE) {
+      const u = span(t, AWAY, AWAY + FLY) ** 1.55, q = flight(u), r = flight(u + 0.006);
+      rx = q[0]; ry = q[1]; rr = u < 0.004 ? 0 : Math.atan2(r[1] - q[1], r[0] - q[0]) * 57.3 + 90; burn = 1.25;
+      if (!eject && rx < 730) { eject = { t, x: rx, y: ry }; audio.meow(); }
+      if (u >= 0.99) { ry = -900; burn = 0; }
+      else if (Math.random() < dt * 60) { const b = (rr * Math.PI) / 180, L = 66 * SIZE; smokePuff(rx - Math.sin(b) * L, ry + Math.cos(b) * L, (Math.random() - 0.5) * 26, 0, "trail", 1.7, 0.6); }
+    } else if (t >= CHUTE) {
+      const u = span(t, CHUTE, HOME); opened = 1 - span(t, HOME, HOME + 0.35);
+      ry = mix(sky - 100, PAD.y, 1 - (1 - u) ** 1.25); rx = PAD.x + 14 * Math.sin(u * 9) * (1 - u); rr = 7 * Math.cos(u * 9) * (1 - u);
+    }
+    put("rocket", rx, ry, rr, SIZE);
+    show("rflame", burn > 0); if (burn) put("rflame", 0, 58, 180 + 4 * Math.sin(clock * 40), 1.05 * burn, burn * (1.25 + 0.2 * Math.sin(clock * 55)));
+    show("chute", opened > 0.02); el.chute.setAttribute("transform", `translate(0 ${-66 * (1 - opened)}) scale(${0.4 + 0.6 * opened} ${opened})`);
+    show("pilot", run && t >= SEATED && !eject); put("pilot", 0, 16 * (1 - ease(on(SEATED, SEATED + 0.25))));
+    look(pilotEyes, 1.6 * Math.sin(clock * 4), t > GO ? -1.5 : 0, t > GO ? 1.2 : 1, (x) => `translate(${x} -3)`);
+    once("land", HOME, () => { audio.tone(196, { dur: 0.3 }); for (let i = 0; i < 6; i++) smokePuff(PAD.x, 308, (i - 2.5) * 45, -8, "smoke", 0.8, 0.5); });
+
+    /* each drawer pops open as the reaction reaches it */
+    [["d-research", LIGHT + 0.3], ["d-blog", OPEN], ["d-music", LAND], ["d-hobbies", PRESS]].forEach(([id, at]) => el[id].classList.toggle("lit", t >= at));
+
+    /* the page itself joins in: the portrait hops and "fly" takes off */
+    const pass = run ? Math.sin(Math.PI * span(t, AWAY + 1.7, AWAY + 2.5)) : 0, rumble = t >= GO && t < AWAY + 1 ? 1.4 : 0;
+    el.pic.style.transform = pass || rumble ? `translate(${rumble * Math.sin(clock * 61)}px,${-10 * pass}px) rotate(${-2.5 * pass}deg)` : "";
+    const soar = run ? Math.sin(Math.PI * span(t, AWAY + 2.55, AWAY + 3.9)) : 0;
+    wFly.style.transform = soar ? `translate(${14 * soar}px,${-24 * soar}px) rotate(${-14 * soar}deg)` : "";
+
+    /* particles */
+    for (const b of bits) {
+      b.age += dt; b.vy += (b.ay || 0) * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.s += b.grow * dt; b.vx *= 1 - dt * 0.8;
+      const k = b.age / b.life;
+      b.e.setAttribute("transform", `translate(${b.x + (b.wob ? 7 * Math.sin(b.wob + b.age * 6) : 0)} ${b.y}) scale(${b.s})`);
+      b.e.setAttribute("opacity", clamp((1 - k) * 1.8));
+      if (k >= 1) b.e.remove();
+    }
+    bits = bits.filter((b) => b.age < b.life);
+
+    /* phone: keep the action in view */
+    if (run && el.strip.scrollWidth > el.strip.clientWidth + 4) {
+      if (t < 0.1) follow = el.strip.scrollLeft;
+      if (follow !== null) {
+        const focus = t < ROD ? 190 : t < LIFT ? 330 : t < HOP ? 500 : t < SEATED ? c.x + 20 : t < AWAY + 1.2 ? 1130 : eject && t < SHUT ? 590 : 1130;
+        const want = clamp(focus * (el.strip.scrollWidth / 1280) - el.strip.clientWidth / 2, 0, el.strip.scrollWidth - el.strip.clientWidth);
+        follow += (want - follow) * Math.min(1, dt * 4); el.strip.scrollLeft = follow;
       }
     }
-    requestAnimationFrame(frame);
+    if (t >= Math.max(HOME + 0.8, SHUT + 1)) { t = -1; eject = null; seen(); el.strike.textContent = "Run it again"; el.strike.removeAttribute("aria-disabled"); }
+    return t >= 0 || bits.length || hop > 0 || startle > 0 || nudge > 0 || keys.some((k) => k.press > 0);
   }
-  if (!reduceMotion) requestAnimationFrame(frame);
+
+  // it starts by itself once per visit; after that only when asked
+  function seen() { try { sessionStorage.setItem("machine-seen", "1"); } catch (e) { /* private mode */ } }
+  try { played = sessionStorage.getItem("machine-seen") === "1"; } catch (e) { /* private mode */ }
+
+  let raf = 0, last = 0, inView = true;
+  function loop(now) {
+    raf = 0;
+    if (!inView || document.hidden) return;
+    if (now - last > 12) { // about 60 frames a second, also on faster screens
+      const busy = frame(Math.min(0.04, (now - last) / 1000)); last = now;
+      if (!busy && reduceMotion) return; // with reduced motion nothing moves until asked
+    }
+    raf = requestAnimationFrame(loop);
+  }
+  const wake = () => { if (!raf) raf = requestAnimationFrame(loop); };
+  new IntersectionObserver(([en]) => { inView = en.isIntersecting; wake(); }).observe(el.hero);
+  document.addEventListener("visibilitychange", wake);
+  for (const ev of ["pointermove", "pointerdown", "click"]) el.hero.addEventListener(ev, wake);
+  wake();
 }
 
 /* ---------- RESEARCH ---------- */
